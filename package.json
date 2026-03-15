@@ -13,6 +13,7 @@
     "test:coverage": "jest --coverage",
     "verify-monarch": "node dist/scripts/verify-monarch.js",
     "verify-db": "node dist/scripts/verify-db.js",
+    "db": "node dist/scripts/db-cli.js",
     "healthcheck": "node dist/scripts/healthcheck.js",
     "register-program": "node dist/bin/register-program.js",
     "list-programs": "node dist/bin/list-programs.js",

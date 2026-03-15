@@ -208,7 +208,6 @@ interface Transaction {
   category: string;
   account_id: string;
   account_name: string;
-  status: 'posted' | 'pending';
   notes?: string;
 }
 

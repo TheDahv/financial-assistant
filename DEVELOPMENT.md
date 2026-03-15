@@ -178,11 +178,11 @@ describe('daily-spend-summary', () => {
     db = createTestDatabase();
     // Load fixture data
     await db.exec(`
-      INSERT INTO transactions (id, date, merchant, amount, category, account_id, status)
+      INSERT INTO transactions (id, date, merchant, amount, category, account_id, account_name, synced_at)
       VALUES
-        ('1', '2026-03-13', 'Whole Foods', 45.00, 'groceries', 'acc-1', 'posted'),
-        ('2', '2026-03-13', 'Spotify', 14.99, 'entertainment', 'acc-1', 'posted'),
-        ('3', '2026-03-12', 'Gas Station', 50.00, 'transport', 'acc-1', 'posted');
+        ('1', '2026-03-13', 'Whole Foods', 45.00, 'groceries', 'acc-1', 'Checking', '2026-03-15T10:00:00Z'),
+        ('2', '2026-03-13', 'Spotify', 14.99, 'entertainment', 'acc-1', 'Checking', '2026-03-15T10:00:00Z'),
+        ('3', '2026-03-12', 'Gas Station', 50.00, 'transport', 'acc-1', 'Checking', '2026-03-15T10:00:00Z');
     `);
   });
 

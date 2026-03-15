@@ -42,7 +42,6 @@ Before designing SQLite schema, we document what Monarch exposes:
 - `amount` (transaction amount)
 - `category` (category ID or name from Monarch's taxonomy)
 - `account_id` (which account this posted to)
-- `status` (posted, pending, etc.)
 - `notes` (user notes if any)
 
 ### Accounts
@@ -90,10 +89,10 @@ CREATE TABLE transactions (
   category TEXT NOT NULL,              -- Category name from Monarch
   account_id TEXT NOT NULL,            -- Foreign key to accounts
   account_name TEXT NOT NULL,          -- Denormalized for queries
-  status TEXT,                         -- posted, pending
   notes TEXT,
   synced_at TEXT NOT NULL,             -- When we fetched this from Monarch
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY(account_id) REFERENCES accounts(id)
 );
 
 CREATE INDEX idx_transactions_date ON transactions(date);
@@ -297,7 +296,6 @@ interface Transaction {
   category: string;
   account_id: string;
   account_name: string;
-  status: 'posted' | 'pending';
   notes?: string;
 }
 ```

@@ -19,7 +19,6 @@ export function initializeSchema(db: Database): void {
         category TEXT NOT NULL,
         account_id TEXT NOT NULL,
         account_name TEXT NOT NULL,
-        status TEXT,
         notes TEXT,
         synced_at TEXT NOT NULL,
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,

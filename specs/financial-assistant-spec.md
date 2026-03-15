@@ -303,11 +303,11 @@ Incoming queries are routed through a langchain agent executor. The LLM receives
 
 Once analysis programs are running and Step 10 is complete, add tool-specific slash commands:
 
-- [ ] 11.1 `/daily` → Invoke `daily-spend-summary` tool (returns narrative from most recent `analysis_results` row; if narrative is NULL, return raw JSON)
-- [ ] 11.2 `/weekly` → Invoke `weekly-category-totals` tool (returns narrative from most recent `analysis_results` row; if narrative is NULL, return raw JSON)
-- [ ] 11.3 `/budget` → Invoke `budget-variance` tool (returns narrative from most recent `analysis_results` row; if narrative is NULL, return raw JSON)
-- [ ] 11.4 `/net-worth` → Invoke `net-worth-snapshot` tool (returns narrative from most recent `analysis_results` row; if narrative is NULL, return raw JSON)
-- [ ] 11.5 `/recurring` → Invoke `recurring-transactions` tool (returns narrative from most recent `analysis_results` row; if narrative is NULL, return raw JSON)
+- [x] 11.1 `/daily` → Invoke `daily-spend-summary` tool (returns narrative from most recent `analysis_results` row; if narrative is NULL, return raw JSON)
+- [x] 11.2 `/weekly` → Invoke `weekly-category-totals` tool (returns narrative from most recent `analysis_results` row; if narrative is NULL, return raw JSON)
+- [x] 11.3 `/budget` → Invoke `budget-variance` tool (returns narrative from most recent `analysis_results` row; if narrative is NULL, return raw JSON)
+- [x] 11.4 `/net-worth` → Invoke `net-worth-snapshot` tool (returns narrative from most recent `analysis_results` row; if narrative is NULL, return raw JSON)
+- [x] 11.5 `/recurring` → Invoke `recurring-transactions` tool (returns narrative from most recent `analysis_results` row; if narrative is NULL, return raw JSON)
 
 ---
 

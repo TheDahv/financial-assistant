@@ -98,6 +98,21 @@ export class TelegramBotService {
         case '/specs':
           await this.handleSpecs(chatId);
           break;
+        case '/daily':
+          await this.handleAnalysis(chatId, 'daily-spend-summary', 'Daily Spend Summary');
+          break;
+        case '/weekly':
+          await this.handleAnalysis(chatId, 'weekly-category-totals', 'Weekly Category Totals');
+          break;
+        case '/budget':
+          await this.handleAnalysis(chatId, 'budget-variance', 'Budget Variance');
+          break;
+        case '/net-worth':
+          await this.handleAnalysis(chatId, 'net-worth-snapshot', 'Net Worth Snapshot');
+          break;
+        case '/recurring':
+          await this.handleAnalysis(chatId, 'recurring-transactions', 'Recurring Transactions');
+          break;
         default:
           await this.bot.sendMessage(chatId, `❓ Unknown command: ${command}`);
       }
@@ -196,11 +211,45 @@ export class TelegramBotService {
   }
 
   /**
+   * Handle analysis command: fetch results from analysis_results table and return narrative or JSON.
+   */
+  private async handleAnalysis(chatId: number, programName: string, displayName: string): Promise<void> {
+    type AnalysisRow = { narrative: string | null; data: string; ran_at: string } | undefined;
+
+    const row = this.db
+      .prepare(
+        `SELECT narrative, data, ran_at FROM analysis_results
+         WHERE program_name = ? ORDER BY ran_at DESC LIMIT 1`
+      )
+      .get(programName) as AnalysisRow;
+
+    if (!row) {
+      await this.bot.sendMessage(chatId, `📊 *${displayName}*\n\nNo results yet`);
+      return;
+    }
+
+    if (row.narrative) {
+      const timestamp = new Date(row.ran_at).toISOString().substring(0, 16);
+      await this.bot.sendMessage(chatId, `📊 *${displayName}* _(${timestamp})_\n\n${row.narrative}`, {
+        parse_mode: 'Markdown',
+      });
+    } else {
+      const dataStr = JSON.stringify(JSON.parse(row.data), null, 2);
+      await this.bot.sendMessage(chatId, `📊 *${displayName}*\n\n\`\`\`\n${dataStr}\n\`\`\``, {
+        parse_mode: 'Markdown',
+      });
+    }
+  }
+
+  /**
    * Send a startup notification to the group.
    */
   async sendStartupMessage(): Promise<void> {
     try {
-      await this.bot.sendMessage(this.groupChatId, '🤖 Financial Assistant v0.1 online. Try /pause, /resume, /programs, /specs');
+      await this.bot.sendMessage(
+        this.groupChatId,
+        '🤖 Financial Assistant v0.1 online. Try /pause, /resume, /programs, /specs, /daily, /weekly, /budget, /net-worth, /recurring'
+      );
       logger.info('Startup message sent');
     } catch (error) {
       logger.error({ error: error instanceof Error ? error.message : String(error) }, 'Failed to send startup message');

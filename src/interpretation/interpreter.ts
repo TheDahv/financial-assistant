@@ -20,7 +20,7 @@ export class InterpretationAgent {
   constructor(db?: Database) {
     this.db = db || DatabaseManager.getInstance();
     this.model = new ChatAnthropic({
-      modelName: 'claude-3-5-sonnet-20241022',
+      modelName: process.env.LLM_MODEL || 'claude-3-5-sonnet-20241022',
       apiKey: process.env.ANTHROPIC_API_KEY,
     });
     // Read AGENTS.md once at construction

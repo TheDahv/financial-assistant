@@ -38,7 +38,7 @@ export class AgentExecutor {
 
     // Initialize LLM model
     this.model = new ChatAnthropic({
-      modelName: 'claude-3-5-sonnet-20241022',
+      modelName: process.env.LLM_MODEL || 'claude-3-5-sonnet-20241022',
       apiKey: process.env.ANTHROPIC_API_KEY,
     });
 

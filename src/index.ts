@@ -22,12 +22,26 @@ async function main(): Promise<void> {
     'TELEGRAM_BOT_TOKEN',
     'TELEGRAM_GROUP_CHAT_ID',
     'TELEGRAM_WHITELIST_USER_IDS',
+    'ANTHROPIC_API_KEY',
   ];
+
+  const optionalEnvWithDefaults = {
+    LLM_MODEL: 'claude-3-5-sonnet-20241022',
+    LLM_TOKEN_CEILING: '30000',
+  };
 
   for (const envVar of requiredEnv) {
     if (!process.env[envVar]) {
       logger.error(`Missing required environment variable: ${envVar}`);
       process.exit(1);
+    }
+  }
+
+  // Log optional env vars with defaults
+  for (const [envVar, defaultValue] of Object.entries(optionalEnvWithDefaults)) {
+    if (!process.env[envVar]) {
+      logger.info({ envVar, default: defaultValue }, 'Using default value for optional env var');
+      process.env[envVar] = defaultValue;
     }
   }
 

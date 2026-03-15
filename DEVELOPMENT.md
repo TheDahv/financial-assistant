@@ -2,6 +2,8 @@
 
 This document is a reference for developers implementing and extending the financial assistant system. Read this after reviewing README.md and AGENTS.md.
 
+> **For LLM Agents:** Before implementing a task, consult the "Common Patterns" section below. It documents the codebase's architectural decisions and patterns — you should NOT scan the codebase looking for these answers. If you discover a pattern not documented here, or if a task requires introducing a new pattern, **stop and confirm with the user before proceeding**. Then update this file with the new pattern before implementation. This keeps the codebase consistent and prevents pattern drift.
+
 ## Directory Structure
 
 ```

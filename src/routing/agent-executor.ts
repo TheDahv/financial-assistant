@@ -38,11 +38,11 @@ export class AgentExecutor {
 
     // Initialize LLM model with proper configuration for Claude Sonnet 4.6
     this.model = new ChatAnthropic({
-      modelName: process.env.LLM_MODEL || 'claude-sonnet-4-6',
+      model: process.env.LLM_MODEL || 'claude-sonnet-4-6',
+      temperature: 0, // Claude's default; required parameter
       apiKey: process.env.LLM_API_KEY,
-      temperature: 1, // Claude's default; required parameter
       maxTokens: 1024,
-      // Don't set topP - let the API use its defaults
+      maxRetries: 2,
     });
 
     // Load system prompt from AGENTS.md

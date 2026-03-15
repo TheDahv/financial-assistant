@@ -29,7 +29,7 @@ async function main(): Promise<void> {
   ];
 
   const optionalEnvWithDefaults = {
-    LLM_MODEL: 'claude-3-5-sonnet-20241022',
+    LLM_MODEL: 'claude-sonnet-4-6',
     LLM_TOKEN_CEILING: '30000',
   };
 

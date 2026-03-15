@@ -40,6 +40,7 @@ export class AgentExecutor {
     this.model = new ChatAnthropic({
       modelName: process.env.LLM_MODEL || 'claude-sonnet-4-6',
       apiKey: process.env.LLM_API_KEY,
+      topP: undefined, // Don't use top_p sampling for this model
     });
 
     // Load system prompt from AGENTS.md

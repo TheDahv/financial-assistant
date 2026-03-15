@@ -139,10 +139,10 @@ The database is SQLite. The schema has been designed in `specs/data-design.md` a
 
 ### 6. Transaction Sync Job
 
-- [ ] 6.1 Write a sync job that calls the Monarch MCP server to fetch recent transactions
-- [ ] 6.2 Upsert transactions into the database, handling duplicates gracefully
-- [ ] 6.3 Prune transactions older than the configured rolling window (default 90 days)
-- [ ] 6.4 Log sync results: rows added, rows pruned, any errors
+- [x] 6.1 Write a sync job that calls the Monarch MCP server to fetch recent transactions
+- [x] 6.2 Upsert transactions into the database, handling duplicates gracefully
+- [x] 6.3 Prune transactions older than the configured rolling window (default 90 days)
+- [x] 6.4 Log sync results: rows added, rows pruned, any errors
 - [ ] 6.5 Schedule to run every 2 hours via the application scheduler (not system cron)
 
 ---
@@ -175,9 +175,9 @@ The application owns a long-running scheduler (using node-cron or equivalent). S
   - [ ] 7.3.5 Stores narrative back to `analysis_results.narrative`
   - [ ] 7.3.6 Records tokens consumed and timestamp
   - [ ] 7.3.7 Continues gracefully if LLM call fails; stores error instead of crashing
-- [ ] 7.4 Write CLI command to register a program: `bin/register-program.ts` — takes script path, cron expression, program name, description
-- [ ] 7.5 Write CLI command to list programs: `bin/list-programs.ts` — shows all registered programs with last run status
-- [ ] 7.6 Write CLI command to manually trigger a program: `bin/run-program.ts <name>` — for development and testing
+- [ ] 7.4 Write CLI command to register a program: `scripts/register-program.ts` — takes script path, cron expression, program name, description
+- [ ] 7.5 Write CLI command to list programs: `scripts/list-programs.ts` — shows all registered programs with last run status
+- [ ] 7.6 Write CLI command to manually trigger a program: `scripts/run-program.ts <name>` — for development and testing
 
 ---
 

@@ -71,7 +71,11 @@ export class InterpretationAgent {
       ]);
 
       const narrative = response.content;
-      const tokenCount = response.response_metadata?.token_usage?.output_tokens || 0;
+      // Handle both old and new langchain token metadata structures
+      const tokenCount =
+        (response.response_metadata as any)?.token_usage?.output_tokens ||
+        (response.response_metadata as any)?.usage?.output_tokens ||
+        0;
 
       // Update analysis_results with narrative
       this.db

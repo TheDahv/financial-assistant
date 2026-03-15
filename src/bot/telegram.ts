@@ -1,0 +1,215 @@
+import TelegramBot from 'node-telegram-bot-api';
+import { Database } from 'better-sqlite3';
+import { DatabaseManager } from '../core/database';
+import pino from 'pino';
+import { readFileSync } from 'fs';
+import { readdirSync } from 'fs';
+import { join } from 'path';
+
+const logger = pino();
+
+/**
+ * TelegramBot wrapper: listens for messages, routes commands, manages pause state.
+ */
+export class TelegramBotService {
+  private bot: TelegramBot;
+  private db: Database;
+  private groupChatId: string;
+  private whitelistUserIds: Set<string>;
+
+  constructor(token: string, groupChatId: string, whitelistUserIds: string[], db?: Database) {
+    this.bot = new TelegramBot(token, { polling: true });
+    this.db = db || DatabaseManager.getInstance();
+    this.groupChatId = groupChatId;
+    this.whitelistUserIds = new Set(whitelistUserIds);
+
+    // Handle all incoming messages
+    this.bot.on('message', (msg) => this.handleMessage(msg));
+
+    // Handle polling errors gracefully
+    this.bot.on('polling_error', (error) => {
+      logger.error({ error: error.message }, 'Telegram polling error');
+    });
+  }
+
+  /**
+   * Main message handler: routes based on command or logs non-whitelisted users.
+   */
+  private async handleMessage(msg: TelegramBot.Message): Promise<void> {
+    const userId = msg.from?.id.toString();
+    const chatId = msg.chat.id;
+    const text = msg.text || '';
+
+    // Silently ignore non-whitelisted users
+    if (!userId || !this.whitelistUserIds.has(userId)) {
+      logger.debug({ userId, chatId }, 'Message ignored (non-whitelisted user)');
+      return;
+    }
+
+    logger.info({ userId, chatId, text: text.substring(0, 50) }, 'Message received');
+
+    try {
+      // Route slash commands
+      if (text.startsWith('/')) {
+        const command = text.split(' ')[0].toLowerCase();
+        await this.routeCommand(command, chatId, userId);
+      } else {
+        // Non-slash messages deferred to Step 10 (LLM agent)
+        await this.bot.sendMessage(
+          chatId,
+          '🤖 Natural language queries coming soon! For now, try commands like /pause, /resume, /programs, /specs'
+        );
+      }
+    } catch (error) {
+      logger.error({ userId, error: error instanceof Error ? error.message : String(error) }, 'Message handling failed');
+      await this.bot.sendMessage(chatId, '❌ An error occurred processing your message');
+    }
+  }
+
+  /**
+   * Route slash commands to their handlers.
+   */
+  private async routeCommand(command: string, chatId: number, userId: string): Promise<void> {
+    try {
+      switch (command) {
+        case '/pause':
+          await this.handlePause(chatId);
+          break;
+        case '/resume':
+          await this.handleResume(chatId);
+          break;
+        case '/programs':
+          await this.handlePrograms(chatId);
+          break;
+        case '/specs':
+          await this.handleSpecs(chatId);
+          break;
+        default:
+          await this.bot.sendMessage(chatId, `❓ Unknown command: ${command}`);
+      }
+    } catch (error) {
+      logger.error({ command, error: error instanceof Error ? error.message : String(error) }, 'Command handler failed');
+      await this.bot.sendMessage(chatId, `❌ Failed to execute ${command}`);
+    }
+  }
+
+  /**
+   * /pause command: disable scheduler and LLM calls
+   */
+  private async handlePause(chatId: number): Promise<void> {
+    this.db
+      .prepare(
+        `INSERT INTO bot_state (key, value, updated_at) VALUES ('paused', 'true', CURRENT_TIMESTAMP)
+         ON CONFLICT(key) DO UPDATE SET value = 'true', updated_at = CURRENT_TIMESTAMP`
+      )
+      .run();
+
+    logger.info('Bot paused');
+    await this.bot.sendMessage(chatId, '⏸️ Bot paused. Scheduler and LLM calls disabled. Use /resume to restart.');
+  }
+
+  /**
+   * /resume command: enable scheduler and LLM calls
+   */
+  private async handleResume(chatId: number): Promise<void> {
+    this.db
+      .prepare(
+        `INSERT INTO bot_state (key, value, updated_at) VALUES ('paused', 'false', CURRENT_TIMESTAMP)
+         ON CONFLICT(key) DO UPDATE SET value = 'false', updated_at = CURRENT_TIMESTAMP`
+      )
+      .run();
+
+    logger.info('Bot resumed');
+    await this.bot.sendMessage(chatId, '▶️ Bot resumed. Scheduler and LLM calls enabled.');
+  }
+
+  /**
+   * /programs command: list all registered programs with status
+   */
+  private async handlePrograms(chatId: number): Promise<void> {
+    const entries = this.db.prepare('SELECT * FROM program_registry ORDER BY name').all() as any[];
+
+    if (entries.length === 0) {
+      await this.bot.sendMessage(chatId, '📋 No programs registered yet.');
+      return;
+    }
+
+    let message = '📋 *Registered Programs*\n\n';
+    for (const entry of entries) {
+      const lastRun = entry.last_run_at ? new Date(entry.last_run_at).toISOString().substring(0, 16) : 'never';
+      const status = entry.last_status || '—';
+      const enabled = entry.enabled ? '✅' : '⛔';
+
+      message += `${enabled} *${entry.name}*\n`;
+      message += `  Schedule: \`${entry.cron_schedule}\`\n`;
+      message += `  Last run: ${lastRun}\n`;
+      message += `  Status: ${status}\n`;
+      if (entry.description) {
+        message += `  ${entry.description}\n`;
+      }
+      message += '\n';
+    }
+
+    await this.bot.sendMessage(chatId, message, { parse_mode: 'Markdown' });
+  }
+
+  /**
+   * /specs command: list pending specs
+   */
+  private async handleSpecs(chatId: number): Promise<void> {
+    const specsDir = join(process.cwd(), 'specs');
+    let specs: string[] = [];
+
+    try {
+      const files = readdirSync(specsDir).filter((f) => f.endsWith('.md') && !f.startsWith('financial-assistant'));
+      specs = files.map((f) => f.replace('.md', ''));
+    } catch (error) {
+      logger.warn({ error }, 'Failed to read specs directory');
+    }
+
+    if (specs.length === 0) {
+      await this.bot.sendMessage(chatId, '📄 No specs awaiting review.');
+      return;
+    }
+
+    let message = '📄 *Specs Ready for Review*\n\n';
+    for (const spec of specs) {
+      message += `• ${spec}\n`;
+    }
+    message += '\nReview in \`specs/\` directory.';
+
+    await this.bot.sendMessage(chatId, message, { parse_mode: 'Markdown' });
+  }
+
+  /**
+   * Send a startup notification to the group.
+   */
+  async sendStartupMessage(): Promise<void> {
+    try {
+      await this.bot.sendMessage(this.groupChatId, '🤖 Financial Assistant v0.1 online. Try /pause, /resume, /programs, /specs');
+      logger.info('Startup message sent');
+    } catch (error) {
+      logger.error({ error: error instanceof Error ? error.message : String(error) }, 'Failed to send startup message');
+    }
+  }
+
+  /**
+   * Send a shutdown notification to the group.
+   */
+  async sendShutdownMessage(): Promise<void> {
+    try {
+      await this.bot.sendMessage(this.groupChatId, '👋 Financial Assistant shutting down.');
+      logger.info('Shutdown message sent');
+    } catch (error) {
+      logger.error({ error: error instanceof Error ? error.message : String(error) }, 'Failed to send shutdown message');
+    }
+  }
+
+  /**
+   * Stop polling and close the bot.
+   */
+  stop(): void {
+    this.bot.stopPolling();
+    logger.info('Telegram bot stopped');
+  }
+}

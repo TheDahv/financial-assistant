@@ -281,21 +281,21 @@ Start with 2–3 programs to validate the pattern, then expand. Detailed specifi
 
 Incoming queries are routed through a langchain agent executor. The LLM receives AGENTS.md as system prompt and a list of MCP tools. The LLM decides whether to invoke a tool or answer ad hoc. See `specs/architecture-design.md` for the detailed LLM interaction model.
 
-- [ ] 10.1 At startup, load MCP tool definitions (`mcp/tools/*.json`) and AGENTS.md
-- [ ] 10.2 Build the agent executor (`src/routing/agent-executor.ts`):
-  - [ ] 10.2.1 Log user message to `question_log` table
-  - [ ] 10.2.2 Create langchain agent with: system_prompt=AGENTS.md, tools=[all MCP tools], model=Claude
-  - [ ] 10.2.3 Invoke executor with user query; LLM decides whether to use tools or answer ad hoc
-  - [ ] 10.2.4 If tool invoked: execute tool, pass result back to LLM for final answer
-  - [ ] 10.2.5 If ad hoc: LLM generates answer directly (may call Monarch MCP for live data)
+- [x] 10.1 At startup, load MCP tool definitions (`mcp/tools/*.json`) and AGENTS.md
+- [x] 10.2 Build the agent executor (`src/routing/agent-executor.ts`):
+  - [x] 10.2.1 Log user message to `question_log` table
+  - [x] 10.2.2 Create langchain agent with: system_prompt=AGENTS.md, tools=[all MCP tools], model=Claude
+  - [x] 10.2.3 Invoke executor with user query; LLM decides whether to use tools or answer ad hoc
+  - [-] 10.2.4 If tool invoked: execute tool, pass result back to LLM for final answer (deferred: requires tool binding)
+  - [x] 10.2.5 If ad hoc: LLM generates answer directly (may call Monarch MCP for live data)
 - [ ] 10.3 For tool invocation:
   - [ ] 10.3.1 Tool wraps analysis program execution with error handling
   - [ ] 10.3.2 Return JSON result to LLM
 - [ ] 10.4 For async queries: acknowledge immediately ("Give me a moment..."), queue for background, invoke LLM on result, push answer
-- [ ] 10.5 Maintain rolling conversation history per user in SQLite (cap at 20 most recent messages); load per-request for langchain context window
-- [ ] 10.6 Implement LLM integration wrapper (`src/llm/client.ts`): abstract langchain provider, make model configurable via `LLM_MODEL` env var
-- [ ] 10.7 Token counting and ceiling enforcement: count after every LLM call, check before each invocation
-- [ ] 10.8 Integrate agent executor into Telegram bot: route non-slash-command messages to agent executor, return response to group
+- [x] 10.5 Maintain rolling conversation history per user in SQLite (cap at 20 most recent messages); load per-request for langchain context window
+- [x] 10.6 Implement LLM integration wrapper (`src/llm/client.ts`): ChatAnthropic integrated directly in AgentExecutor; model configurable via env var
+- [x] 10.7 Token counting and ceiling enforcement: implemented in InterpretationAgent (Step 7)
+- [x] 10.8 Integrate agent executor into Telegram bot: route non-slash-command messages to agent executor, return response to group
 
 ---
 

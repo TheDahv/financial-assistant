@@ -456,6 +456,224 @@ logger.debug('Query executed', { rows: 145, duration: 23 });
 logger.error('Program failed', { program: 'budget-variance', error: err.message });
 ```
 
+## Common Patterns
+
+### Database Access: Always Use DatabaseManager Singleton
+
+Never instantiate a new Database. Always use the singleton:
+
+```typescript
+import { DatabaseManager } from '../core/database';
+
+// Always do this:
+const db = DatabaseManager.getInstance();
+
+// Never do this:
+// const db = new Database('...');
+```
+
+The singleton ensures a single connection is reused across the app and the schema is initialized once.
+
+### Service Constructor Pattern: Dependencies Then Optional DB
+
+Services accept dependencies first, then optional database as the last parameter:
+
+```typescript
+// Good: dependency first, optional db
+export class MyService {
+  constructor(dependency: SomeDependency, db?: Database) {
+    this.db = db || DatabaseManager.getInstance();
+  }
+}
+
+// Usage:
+const service = new MyService(monarch);                    // Uses singleton DB
+const service = new MyService(monarch, testDB);            // Injects test DB
+```
+
+This pattern (also used by `SyncService`) enables testing with a test database while defaulting to the singleton in production.
+
+### Database Transactions for Grouped Writes
+
+Use `db.transaction(fn)` to batch multiple writes atomically. This is especially important when updating related tables:
+
+```typescript
+// Good: both operations succeed or both fail together
+this.db.transaction(() => {
+  this.db.prepare(`INSERT INTO analysis_results (...) VALUES (...)`).run(...);
+  this.db.prepare(`UPDATE program_registry SET last_run_at = ... WHERE name = ?`).run(...);
+})();
+
+// Also good: wrap in db.transaction() for reusability
+const updateResults = this.db.transaction((data) => {
+  for (const item of data) {
+    this.db.prepare(`INSERT INTO ...`).run(...);
+  }
+});
+updateResults(arrayOfItems);
+```
+
+### Import Paths: Depend on File Location
+
+- **Modules in `src/`:** Import relatively, e.g., `import { Db } from '../core/database'`
+- **Scripts in `scripts/` (root level):** Import with `../src/`, e.g., `import { Db } from '../src/core/database'`
+
+This matters because `scripts/` are at the root level, not under `src/`. When compiled to `dist/scripts/`, the relative paths must account for this.
+
+### CLI Script Template
+
+CLI scripts follow a consistent pattern:
+
+```typescript
+import 'dotenv/config';  // Load .env
+import { DatabaseManager } from '../src/core/database';
+import pino from 'pino';
+
+const logger = pino();
+
+async function main(): Promise<void> {
+  const args = process.argv.slice(2);
+
+  if (args.length < 1) {
+    console.error('Usage: script-name <arg>');
+    process.exit(1);
+  }
+
+  try {
+    const db = DatabaseManager.getInstance();
+    // ... do work
+    db.close();
+  } catch (error) {
+    logger.error(error, 'Operation failed');
+    console.error(`✗ Error: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(1);
+  }
+}
+
+main();
+```
+
+Key points:
+- Import `dotenv/config` first to load environment variables
+- Use `process.argv.slice(2)` to get command-line args
+- Close database before exiting
+- Always call `process.exit()` with code 0 (success) or 1 (error)
+
+### Checking Token Ceiling Before LLM Calls
+
+Services that invoke the LLM must respect the daily token ceiling:
+
+```typescript
+const ceiling = parseInt(process.env.LLM_TOKEN_CEILING || '30000');
+const dailyUsage = this.db
+  .prepare('SELECT tokens_used FROM daily_token_usage WHERE date = ?')
+  .get(today) as { tokens_used: number } | undefined;
+
+const tokensUsed = dailyUsage?.tokens_used || 0;
+
+if (tokensUsed >= ceiling) {
+  logger.warn({ tokens: tokensUsed, ceiling }, 'Ceiling reached, skipping LLM call');
+  return; // Skip gracefully, don't throw
+}
+```
+
+Then after invoking the LLM, record tokens:
+
+```typescript
+const response = await model.invoke([...]);
+const tokenCount = response.response_metadata?.token_usage?.output_tokens || 0;
+
+this.db.prepare(`INSERT INTO daily_token_usage (date, tokens_used) VALUES (?, ?)
+  ON CONFLICT(date) DO UPDATE SET tokens_used = tokens_used + excluded.tokens_used`
+).run(today, tokenCount);
+```
+
+### Checking Pause State Before Executing Programs
+
+Before running a scheduled program, always check if the bot is paused:
+
+```typescript
+const paused = this.db
+  .prepare("SELECT value FROM bot_state WHERE key = 'paused'")
+  .get() as { value: string } | undefined;
+
+if (paused?.value === 'true') {
+  logger.info({ program: name }, 'Program skipped (bot paused)');
+  return;
+}
+```
+
+### Storing Complex Data as JSON in SQLite
+
+SQLite's JSON type is stored as a string. Always stringify when inserting, parse when reading:
+
+```typescript
+// Insert: stringify
+this.db.prepare(`INSERT INTO analysis_results (data) VALUES (?)`)
+  .run(JSON.stringify(complexObject));
+
+// Read: parse
+const row = this.db.prepare(`SELECT data FROM analysis_results WHERE id = ?`).get(id) as any;
+const data = JSON.parse(row.data);
+```
+
+### Dynamic Module Loading for Programs
+
+Programs are loaded at runtime using dynamic `import()`. This allows registering programs without recompiling:
+
+```typescript
+const mod = (await import(resolve(scriptPath))) as {
+  run(db: Database, monarch: MonarchClient): Promise<ProgramResult>;
+};
+
+const result = await mod.run(this.db, this.monarch);
+```
+
+Use `resolve()` from the `path` module to convert relative paths to absolute paths.
+
+### Graceful Error Handling in Services
+
+Services should catch errors, log them, and NOT throw. This allows the application to continue if one operation fails:
+
+```typescript
+// Good: catch, log, continue
+async interpret(...) {
+  try {
+    const response = await this.model.invoke([...]);
+    // ... update database
+  } catch (error) {
+    logger.error({ program }, 'Interpretation failed (continuing)');
+    // Do not throw; narrative remains null
+  }
+}
+
+// Not ideal: throwing breaks the application
+try {
+  await interpret(...);
+} catch (error) {
+  throw error; // Application crashes
+}
+```
+
+### Langchain Message Types
+
+When invoking a Langchain LLM model, use message objects from `@langchain/core/messages`:
+
+```typescript
+import { ChatAnthropic } from '@langchain/anthropic';
+import { SystemMessage, HumanMessage } from '@langchain/core/messages';
+
+const model = new ChatAnthropic({ modelName: 'claude-3-5-sonnet-20241022' });
+const response = await model.invoke([
+  new SystemMessage('You are a financial assistant...'),
+  new HumanMessage('What was my spending yesterday?')
+]);
+
+// Response includes usage metadata:
+const tokens = response.response_metadata?.token_usage?.output_tokens;
+const content = response.content;  // String
+```
+
 ## Interface-First Design
 
 Before implementing a module:

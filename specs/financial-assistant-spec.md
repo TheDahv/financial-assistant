@@ -22,7 +22,36 @@ Relevant files:
 
 ---
 
+## Build Strategy: MVP-First (Option A)
+
+The original spec follows a linear order (programs → bot → agent → specs). We're reordering to **MVP-first** for faster shipping and parallel development:
+
+1. **Pre-MVP Setup** — LaunchAgent configuration (so service is ready to deploy)
+2. **Step 8 (revised)** — Core Telegram bot (listener, whitelist, `/pause`/`/resume`/`/programs`/`/specs` commands)
+3. **Step 9 (revised)** — Initial analysis programs (2–3 to start: budget-variance, daily-spend-summary, weekly-category-totals)
+4. **Step 10** — LLM agent executor (unlocks natural language queries)
+5. **Step 11+** — Additional programs, spec workflow, ongoing features
+
+**Rationale:** This ships a working bot users can interact with sooner. Programs are added as releases without redeploying the bot. LLM integration is a separate release that adds intelligence.
+
+**Deployment:** Code → `git pull` on Mac → `npm run build` → `launchctl restart` (see DEVELOPMENT.md for details).
+
+---
+
 ## Build Checklist
+
+### Pre-MVP: Service Setup
+
+Before building features, configure the persistent service (LaunchAgent) so it's ready to deploy:
+
+- [ ] Pre.1 Create LaunchAgent plist at `~/Library/LaunchAgents/com.home.financial-assistant.plist`
+- [ ] Pre.2 Configure plist to run `npm start` in the repo directory with correct PATH and environment
+- [ ] Pre.3 Configure auto-restart on crash (KeepAlive + SuccessfulExit = false)
+- [ ] Pre.4 Configure log output to `/tmp/financial-assistant.log` and `/tmp/financial-assistant-error.log`
+- [ ] Pre.5 Test: `launchctl load` the plist and verify service appears in `launchctl list`
+- [ ] Pre.6 Document deployment command in DEVELOPMENT.md (done in Step 7)
+
+---
 
 ### 0. System Prompts
 
@@ -181,88 +210,76 @@ The application owns a long-running scheduler (using node-cron or equivalent). S
 
 ---
 
-### 8. Initial Analysis Program Library
+### 8. Core Telegram Bot (MVP)
 
-These are the first programs to build. Detailed specifications including input/output schemas are in `specs/analysis-programs-design.md`. Each program must have a matching, approved MCP tool definition (section 3) before it is considered complete. Each follows the pure-computation contract from section 7.
+**Architecture:** The bot uses `node-telegram-bot-api` library to listen for Telegram messages. This MVP release focuses on the message listener, whitelisting, and essential system commands. Natural language queries are deferred to Step 10 (LLM agent).
 
-- [ ] 8.1 `src/programs/budget-variance.ts` — MTD spend per category vs. budget, variance %, on-track flag
-- [ ] 8.2 `src/programs/daily-spend-summary.ts` — previous day's total spend and category breakdown
-- [ ] 8.3 `src/programs/weekly-category-totals.ts` — spend per category for trailing 7 days, trend analysis
-- [ ] 8.4 `src/programs/monthly-category-trends.ts` — 3-month rolling totals per category, insights
-- [ ] 8.5 `src/programs/net-worth-snapshot.ts` — current account balances, changes since yesterday/month
-- [ ] 8.6 `src/programs/recurring-transactions.ts` — identify recurring charges (daily/weekly/monthly), flag new/missing
+#### 8.1 Bot Registration and Setup
 
----
+- [ ] 8.1.1 Register a bot with Telegram BotFather and obtain a bot token
+- [ ] 8.1.2 Note both users' Telegram user IDs
+- [ ] 8.1.3 Create a shared Telegram group and add the bot to the group
+- [ ] 8.1.4 Store bot token, group chat ID, and whitelist in `.env`
 
-### 9. Telegram Bot and Message Handler
+#### 8.2 Message Listener and Whitelist
 
-**Architecture:** The bot uses `node-telegram-bot-api` library to listen for messages. Both scheduled pushes and user messages route through the same TypeScript application. All message handling is synchronous from Telegram's perspective (via polling or webhook).
+- [ ] 8.2.1 Create `src/bot/telegram.ts` — message listener using `node-telegram-bot-api` (polling, not webhook)
+- [ ] 8.2.2 Check sender's Telegram user ID against whitelist (`TELEGRAM_WHITELIST_USER_IDS`) before processing
+- [ ] 8.2.3 Silently ignore messages from non-whitelisted users (no error response sent)
+- [ ] 8.2.4 Route slash commands to dedicated handlers; defer non-slash messages to Step 10
 
-#### 9.1 Bot Registration and Setup
+#### 8.3 System Commands (MVP)
 
-- [ ] 9.1.1 Register a bot with Telegram BotFather and obtain a bot token
-- [ ] 9.1.2 Note both users' Telegram user IDs
-- [ ] 9.1.3 Create a shared Telegram group and add the bot to the group
-- [ ] 9.1.4 Store bot token and group chat ID in `.env`
+Slash commands that don't depend on analysis programs existing:
 
-#### 9.2 Message Listener and Whitelist
+- [ ] 8.3.1 `/programs` → List all registered programs with last run time and status (from `program_registry`)
+- [ ] 8.3.2 `/specs` → List all specs in `specs/` awaiting approval (directory scan)
+- [ ] 8.3.3 `/pause` → Write `bot_state` key='paused', value='true' (disables scheduler and LLM)
+- [ ] 8.3.4 `/resume` → Clear pause state from `bot_state` table
+- [ ] 8.3.5 Log all commands to console/structured logs with user ID and timestamp
 
-- [ ] 9.2.1 Implement message listener using `node-telegram-bot-api` (polling, not webhook)
-- [ ] 9.2.2 Check sender's Telegram user ID against whitelist before processing
-- [ ] 9.2.3 Silently ignore messages from non-whitelisted users (no error response)
+#### 8.4 Pause State Management
 
-#### 9.3 Slash Commands (System and Tool Routes)
+- [ ] 8.4.1 Pause state is stored in `bot_state` SQLite table as `key='paused', value='true'`
+- [ ] 8.4.2 JobRunner checks pause state before every program execution (already implemented in Step 7)
+- [ ] 8.4.3 Agent executor checks pause state before every LLM call (implemented in Step 10)
+- [ ] 8.4.4 `/pause` sets state immediately; `/resume` clears it immediately
+- [ ] 8.4.5 Send Telegram confirmation: "Bot paused" / "Bot resumed"
 
-Slash commands bypass the langchain agent executor and invoke handlers directly:
+#### 8.5 Bootstrap and Startup
 
-- [ ] 9.3.1 `/daily` → Directly invoke `daily-spend-summary` tool (returns narrative from most recent `analysis_results` row; if narrative is NULL, return raw JSON)
-- [ ] 9.3.2 `/weekly` → Directly invoke `weekly-category-totals` tool (returns narrative from most recent `analysis_results` row; if narrative is NULL, return raw JSON)
-- [ ] 9.3.3 `/budget` → Directly invoke `budget-variance` tool (returns narrative from most recent `analysis_results` row; if narrative is NULL, return raw JSON)
-- [ ] 9.3.4 `/net-worth` → Directly invoke `net-worth-snapshot` tool (returns narrative from most recent `analysis_results` row; if narrative is NULL, return raw JSON)
-- [ ] 9.3.5 `/recurring` → Directly invoke `recurring-transactions` tool (returns narrative from most recent `analysis_results` row; if narrative is NULL, return raw JSON)
-- [ ] 9.3.6 `/programs` → System command: list all registered programs with last run time and status (no tool invoked)
-- [ ] 9.3.7 `/specs` → System command: list specs in `specs/` awaiting approval (no tool invoked)
-- [ ] 9.3.8 `/pause` → System command: write pause state to `bot_state` table, disable all scheduled pushes and LLM calls
-- [ ] 9.3.9 `/resume` → System command: clear pause state from `bot_state` table, resume scheduler and LLM operations
-
-#### 9.4 Natural Language Message Handler
-
-All non-slash-command messages route through the langchain agent executor (section 10):
-
-- [ ] 9.4.1 Log the message to `question_log` table with timestamp and user ID
-- [ ] 9.4.2 Pass message to agent executor (which decides whether to invoke a tool or answer ad hoc)
-- [ ] 9.4.3 Send response back to Telegram group (when agent completes)
-
-#### 9.5 Pause State Management
-
-- [ ] 9.5.1 Pause state is stored in the `bot_state` SQLite table as `key='paused', value='true'`
-- [ ] 9.5.2 The job runner checks pause state before every program execution
-- [ ] 9.5.3 The agent executor checks pause state before every LLM call (rejects if paused)
-- [ ] 9.5.4 There is no in-memory pause state; restarts do not change pause behavior
-- [ ] 9.5.5 `/pause` sets the state immediately; `/resume` clears it immediately
-
-#### 9.6 Scheduled Push Notifications
-
-The job runner (not the bot) pushes narratives on schedule. Push times must occur **after** the analysis program has run:
-
-- [ ] 9.6.1 Daily digest (default 9:00am): fetch most recent `daily-spend-summary` result from `analysis_results`, extract narrative, send to group. Must run after `daily-spend-summary` program (scheduled 8:30am).
-- [ ] 9.6.2 Weekly review (default Sunday 7:00pm): fetch most recent `weekly-category-totals` result from `analysis_results`, extract narrative, send to group. Must run after `weekly-category-totals` program (scheduled 6:30pm).
-- [ ] 9.6.3 Before every push: check pause state (skip if paused) and daily token ceiling (skip if exceeded)
-- [ ] 9.6.4 **IMPORTANT:** If a push is scheduled but the program result is missing or narrative is NULL (due to token ceiling), send the raw JSON data or a placeholder message; do not fail silently
-
-#### 9.7 Async Response Pattern
-
-For queries requiring live Monarch data or async aggregation:
-
-- [ ] 9.7.1 Send acknowledgment immediately: "Give me a moment..."
-- [ ] 9.7.2 Queue the query for background processing (async/await)
-- [ ] 9.7.3 Invoke LLM on complete result, send answer to group
+- [ ] 8.5.1 Update `src/index.ts` to initialize Telegram bot on startup
+- [ ] 8.5.2 Send startup notification: "Financial Assistant v0.1 online" (to Telegram group)
+- [ ] 8.5.3 Graceful shutdown: send "Shutting down" message on SIGTERM/SIGINT, then exit
+- [ ] 8.5.4 Handle Telegram API errors gracefully; log but don't crash
 
 ---
 
-### 10. Query Routing and LLM Agent Integration
+### 9. Initial Analysis Program Library
 
-Incoming queries are routed through a langchain agent executor. The LLM receives AGENTS.md as system prompt and a list of MCP tools. The LLM decides whether to invoke a tool or answer ad hoc. Slash commands directly invoke the named tool. See `specs/architecture-design.md` for the detailed LLM interaction model.
+Start with 2–3 programs to validate the pattern, then expand. Detailed specifications including input/output schemas are in `specs/analysis-programs-design.md`. Each program follows the pure-computation contract from section 7.
+
+**MVP Release (Step 9):**
+- [ ] 9.1 `src/programs/budget-variance.ts` — MTD spend per category vs. budget, variance %, on-track flag
+- [ ] 9.2 `src/programs/daily-spend-summary.ts` — previous day's total spend and category breakdown
+- [ ] 9.3 `src/programs/weekly-category-totals.ts` — spend per category for trailing 7 days, trend analysis
+
+**Register and Schedule MVP Programs:**
+- [ ] 9.4 `npm run register-program -- budget-variance src/programs/budget-variance.ts "0 6 * * *" "Daily budget check"`
+- [ ] 9.5 `npm run register-program -- daily-spend-summary src/programs/daily-spend-summary.ts "30 6 * * *" "Daily spend snapshot"`
+- [ ] 9.6 `npm run register-program -- weekly-category-totals src/programs/weekly-category-totals.ts "0 18 * * 0" "Weekly category review"`
+- [ ] 9.7 Verify programs run on schedule: check `analysis_results` table for entries
+
+**Subsequent Releases (Post-MVP):**
+- [ ] 9.8 `src/programs/monthly-category-trends.ts` — 3-month rolling totals per category, insights
+- [ ] 9.9 `src/programs/net-worth-snapshot.ts` — current account balances, changes since yesterday/month
+- [ ] 9.10 `src/programs/recurring-transactions.ts` — identify recurring charges (daily/weekly/monthly), flag new/missing
+
+---
+
+### 10. LLM Agent Executor and Natural Language Handler
+
+Incoming queries are routed through a langchain agent executor. The LLM receives AGENTS.md as system prompt and a list of MCP tools. The LLM decides whether to invoke a tool or answer ad hoc. See `specs/architecture-design.md` for the detailed LLM interaction model.
 
 - [ ] 10.1 At startup, load MCP tool definitions (`mcp/tools/*.json`) and AGENTS.md
 - [ ] 10.2 Build the agent executor (`src/routing/agent-executor.ts`):
@@ -278,22 +295,46 @@ Incoming queries are routed through a langchain agent executor. The LLM receives
 - [ ] 10.5 Maintain rolling conversation history per user in SQLite (cap at 20 most recent messages); load per-request for langchain context window
 - [ ] 10.6 Implement LLM integration wrapper (`src/llm/client.ts`): abstract langchain provider, make model configurable via `LLM_MODEL` env var
 - [ ] 10.7 Token counting and ceiling enforcement: count after every LLM call, check before each invocation
+- [ ] 10.8 Integrate agent executor into Telegram bot: route non-slash-command messages to agent executor, return response to group
 
 ---
 
-### 11. Spec Workflow and Program Authorship
+### 11. Slash Commands for Analysis Tools (Post-MVP)
 
-- [ ] 11.1 Build the question log analyzer:
+Once analysis programs are running and Step 10 is complete, add tool-specific slash commands:
+
+- [ ] 11.1 `/daily` → Invoke `daily-spend-summary` tool (returns narrative from most recent `analysis_results` row; if narrative is NULL, return raw JSON)
+- [ ] 11.2 `/weekly` → Invoke `weekly-category-totals` tool (returns narrative from most recent `analysis_results` row; if narrative is NULL, return raw JSON)
+- [ ] 11.3 `/budget` → Invoke `budget-variance` tool (returns narrative from most recent `analysis_results` row; if narrative is NULL, return raw JSON)
+- [ ] 11.4 `/net-worth` → Invoke `net-worth-snapshot` tool (returns narrative from most recent `analysis_results` row; if narrative is NULL, return raw JSON)
+- [ ] 11.5 `/recurring` → Invoke `recurring-transactions` tool (returns narrative from most recent `analysis_results` row; if narrative is NULL, return raw JSON)
+
+---
+
+### 12. Scheduled Push Notifications (Post-MVP)
+
+After Step 9, schedule daily and weekly narrative pushes to Telegram:
+
+- [ ] 12.1 Daily digest (default 9:00am): fetch most recent `daily-spend-summary` result from `analysis_results`, extract narrative, send to group. Must run after `daily-spend-summary` program (scheduled 6:30am).
+- [ ] 12.2 Weekly review (default Sunday 7:00pm): fetch most recent `weekly-category-totals` result from `analysis_results`, extract narrative, send to group. Must run after `weekly-category-totals` program (scheduled 6:00pm).
+- [ ] 12.3 Before every push: check pause state (skip if paused) and daily token ceiling (skip if exceeded)
+- [ ] 12.4 **IMPORTANT:** If a push is scheduled but the program result is missing or narrative is NULL (due to token ceiling), send the raw JSON data or a placeholder message; do not fail silently
+
+---
+
+### 13. Spec Workflow and Program Authorship
+
+- [ ] 13.1 Build the question log analyzer:
   - Runs weekly (Sunday afternoon, before the weekly push)
   - Groups questions by semantic similarity using the LLM
   - Identifies patterns appearing 3 or more times
   - Generates spec suggestions and sends them to the Telegram group
-- [ ] 11.2 Build the spec authorship flow:
+- [ ] 13.2 Build the spec authorship flow:
   - When a user asks to track something new (ad hoc question to the LLM) or accepts a suggestion, the LLM writes a structured spec
   - Spec covers: what is measured, how often, what data is needed from Monarch, what the result JSON structure should look like, what edge cases to handle, and what the matching tool's `description` should say
   - Spec is saved to `specs/` as a markdown file
   - Bot notifies via Telegram that a spec is ready; it appears in `/specs`
-- [ ] 11.3 Build the collaborative build flow:
+- [ ] 13.3 Build the collaborative build flow:
   - User initiates a build session via Telegram (ad hoc message to the bot)
   - LLM reads the spec and writes a candidate program to `src/programs/pending/`
   - LLM also writes a candidate MCP tool definition to `mcp/tools/pending/`
@@ -304,42 +345,42 @@ Incoming queries are routed through a langchain agent executor. The LLM receives
 
 ---
 
-### 12. Daily LLM Token Ceiling
+### 14. Token Ceiling and Rate Limiting
 
-- [ ] 12.1 Store daily token usage in the `bot_state` SQLite table, keyed by calendar date
-- [ ] 12.2 After every LLM API call, record tokens consumed (prompt + completion) and add to the day's running total
-- [ ] 12.3 Before every LLM API call — from the bot, the interpretation agent, or the question log analyzer — check the running total against the configured ceiling
-- [ ] 12.4 If the ceiling has been reached:
+- [ ] 14.1 Store daily token usage in the `daily_token_usage` SQLite table, keyed by calendar date (already in schema)
+- [ ] 14.2 After every LLM API call, record tokens consumed (prompt + completion) and add to the day's running total
+- [ ] 14.3 Before every LLM API call — from the bot, the interpretation agent, or the question log analyzer — check the running total against the configured ceiling
+- [ ] 14.4 If the ceiling has been reached:
   - Send a Telegram message to the group notifying that the daily LLM budget has been reached and the assistant will resume the following day
-  - Write `llm_paused_until` to `bot_state` set to the start of the next calendar day
   - Decline all further LLM calls for the remainder of the day; the bot acknowledges messages with a plain-text response that does not invoke the LLM
-- [ ] 12.5 At the start of each calendar day, reset the daily token counter and clear `llm_paused_until`
-- [ ] 12.6 The ceiling value is configured in `.env` and documented in `.env.example` with a suggested default
+- [ ] 14.5 At the start of each calendar day, reset the daily token counter
+- [ ] 14.6 The ceiling value is configured in `.env` as `LLM_TOKEN_CEILING` and documented in `.env.example` with a suggested default (30000)
 
 ---
 
-### 13. Persistence and Reliability
+### 15. Persistence and Reliability
 
-- [ ] 13.1 Create a macOS LaunchAgent plist to start the main application on login
-- [ ] 13.2 Configure the LaunchAgent to restart the process if it exits unexpectedly
-- [ ] 13.3 Implement JSON structured logging throughout — all jobs, bot messages, LLM calls (including token counts), and errors produce JSON log lines with timestamps and context. Exact schema deferred to implementation phase.
-- [ ] 13.4 Write `scripts/healthcheck.ts` — verifies: database is accessible, Monarch MCP server responds, Telegram bot is reachable, all scheduled programs ran within their expected window
-- [ ] 13.5 Send a startup message to the Telegram group when the bot (re)starts
+- [ ] 15.1 LaunchAgent plist is set up during Pre-MVP setup
+- [ ] 15.2 Configure the LaunchAgent to restart the process if it exits unexpectedly (KeepAlive + StandardOutput/Error logs)
+- [ ] 15.3 Implement JSON structured logging throughout — all jobs, bot messages, LLM calls (including token counts), and errors produce JSON log lines with timestamps and context. Use pino logger (already in use).
+- [ ] 15.4 Write `scripts/healthcheck.ts` — verifies: database is accessible, Monarch MCP server responds, Telegram bot is reachable, all scheduled programs ran within their expected window
+- [ ] 15.5 Send a startup message to the Telegram group when the bot (re)starts
+- [ ] 15.6 Graceful shutdown: send "Shutting down" message on SIGTERM/SIGINT, flush logs, close database, exit
 
 ---
 
-### 14. Testing
+### 16. Testing
 
 Tests are written in TypeScript using Jest. All analysis programs are testable in isolation using fixture data.
 
-- [ ] 14.1 Write unit tests for tool invocation via langchain agent executor (`src/routing/__tests__/agent-executor.test.ts`) — verify tool selection, error handling, conversation history
-- [ ] 14.2 Write unit tests for each analysis program (`src/programs/__tests__/*.test.ts`) using a fixture database with known transaction data — verify output schema and calculations
-- [ ] 14.3 Write unit tests for token ceiling enforcement (`src/llm/__tests__/token-counter.test.ts`) — verify ceiling triggers, resets at day boundary, pauses LLM calls
-- [ ] 14.4 Write integration test for transaction sync job (`src/sync/__tests__/transaction-sync.integration.test.ts`) using a mock Monarch MCP client
-- [ ] 14.5 Write smoke test for scheduled push notifications in dry-run mode (`scripts/smoke-test.ts`) — exercises full scheduler → interpretation → push path without actually sending to Telegram
-- [ ] 14.6 Write integration test for tool binding and LLM context assembly (`src/routing/__tests__/tool-binding.integration.test.ts`)
-- [ ] 14.7 Write integration test for conversation history loading and persistence (`src/routing/__tests__/conversation-history.integration.test.ts`) — verify 20-message cap, order, and per-user isolation
-- [ ] 14.8 Document test commands in `DEVELOPMENT.md`: `npm test`, `npm run test:watch`, `npm run test:coverage`
+- [ ] 16.1 Write unit tests for each analysis program (`src/programs/__tests__/*.test.ts`) using a fixture database with known transaction data — verify output schema and calculations
+- [ ] 16.2 Write unit tests for tool invocation via langchain agent executor (`src/routing/__tests__/agent-executor.test.ts`) — verify tool selection, error handling, conversation history
+- [ ] 16.3 Write unit tests for token ceiling enforcement (`src/llm/__tests__/token-counter.test.ts`) — verify ceiling triggers, resets at day boundary, pauses LLM calls
+- [ ] 16.4 Write integration test for transaction sync job (`src/sync/__tests__/transaction-sync.integration.test.ts`) using a mock Monarch MCP client
+- [ ] 16.5 Write smoke test for scheduled push notifications in dry-run mode (`scripts/smoke-test.ts`) — exercises full scheduler → interpretation → push path without actually sending to Telegram
+- [ ] 16.6 Write integration test for tool binding and LLM context assembly (`src/routing/__tests__/tool-binding.integration.test.ts`)
+- [ ] 16.7 Write integration test for conversation history loading and persistence (`src/routing/__tests__/conversation-history.integration.test.ts`) — verify 20-message cap, order, and per-user isolation
+- [ ] 16.8 Document test commands in `DEVELOPMENT.md`: `npm test`, `npm run test:watch`, `npm run test:coverage`
 
 ---
 

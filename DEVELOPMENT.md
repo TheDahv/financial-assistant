@@ -351,15 +351,125 @@ npm run verify-db
 npm start
 ```
 
-### Running on macOS
+### Running on macOS (LaunchAgent Setup)
 
-The application runs persistently via a LaunchAgent. To set up:
+The application runs persistently on a Mac Mini via a LaunchAgent. This allows the bot to listen for Telegram messages and run scheduled analysis programs 24/7.
 
-1. Create a plist file at `~/Library/LaunchAgents/com.home.financial-assistant.plist`
-2. Configure it to start the application on login
-3. Configure it to restart if the process exits
-4. Load: `launchctl load ~/Library/LaunchAgents/com.home.financial-assistant.plist`
-5. Unload: `launchctl unload ~/Library/LaunchAgents/com.home.financial-assistant.plist`
+#### Initial Setup (One-Time)
+
+1. **Create the plist file:**
+   ```bash
+   mkdir -p ~/Library/LaunchAgents
+   cat > ~/Library/LaunchAgents/com.home.financial-assistant.plist << 'EOF'
+   <?xml version="1.0" encoding="UTF-8"?>
+   <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+   <plist version="1.0">
+   <dict>
+     <key>Label</key>
+     <string>com.home.financial-assistant</string>
+     <key>ProgramArguments</key>
+     <array>
+       <string>/usr/local/bin/node</string>
+       <string>/path/to/financial-assistant/dist/index.js</string>
+     </array>
+     <key>WorkingDirectory</key>
+     <string>/path/to/financial-assistant</string>
+     <key>EnvironmentVariables</key>
+     <dict>
+       <key>PATH</key>
+       <string>/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+       <key>HOME</key>
+       <string>/Users/thedahv</string>
+     </dict>
+     <key>RunAtLoad</key>
+     <true/>
+     <key>KeepAlive</key>
+     <dict>
+       <key>SuccessfulExit</key>
+       <false/>
+     </dict>
+     <key>StandardOutPath</key>
+     <string>/tmp/financial-assistant.log</string>
+     <key>StandardErrorPath</key>
+     <string>/tmp/financial-assistant-error.log</string>
+     <key>Nice</key>
+     <integer>10</integer>
+   </dict>
+   </plist>
+   EOF
+   ```
+
+   **Edit the paths:**
+   - Replace `/path/to/financial-assistant` with the actual repo path (e.g., `/Users/thedahv/Development/financial-assistant`)
+   - Verify `node` path: `which node` (should be `/usr/local/bin/node` or similar)
+
+2. **Load the agent:**
+   ```bash
+   launchctl load ~/Library/LaunchAgents/com.home.financial-assistant.plist
+   ```
+
+3. **Verify it's running:**
+   ```bash
+   launchctl list | grep financial-assistant
+   # Should show: com.home.financial-assistant
+   ```
+
+#### Deploying Updates
+
+After making code changes:
+
+```bash
+# 1. Commit and push changes
+git add .
+git commit -m "..."
+git push
+
+# 2. On the Mac, pull latest
+cd /path/to/financial-assistant
+git pull
+
+# 3. Rebuild TypeScript
+npm run build
+
+# 4. Restart the service
+launchctl unload ~/Library/LaunchAgents/com.home.financial-assistant.plist
+launchctl load ~/Library/LaunchAgents/com.home.financial-assistant.plist
+
+# Or (shorter):
+launchctl stop com.home.financial-assistant
+launchctl start com.home.financial-assistant
+```
+
+The service will restart and pick up the new code.
+
+#### Troubleshooting
+
+**Check if service is running:**
+```bash
+launchctl list | grep financial-assistant
+```
+
+**View logs:**
+```bash
+tail -f /tmp/financial-assistant.log
+tail -f /tmp/financial-assistant-error.log
+```
+
+**Manually start the app (for testing):**
+```bash
+cd /path/to/financial-assistant
+npm start
+```
+
+**Disable the service (without unloading):**
+```bash
+launchctl unload ~/Library/LaunchAgents/com.home.financial-assistant.plist
+```
+
+**Re-enable the service:**
+```bash
+launchctl load ~/Library/LaunchAgents/com.home.financial-assistant.plist
+```
 
 ## Coding Conventions
 

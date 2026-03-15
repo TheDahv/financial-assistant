@@ -131,9 +131,9 @@ Tools to create — one per analysis program:
 
 The database is SQLite. The schema has been designed in `specs/data-design.md` and includes: transactions, accounts, budgets, categories, analysis_results, question_log, conversation_history, program_registry, bot_state, daily_token_usage, and pending_specs tables.
 
-- [ ] 5.1 Implement the schema from `specs/data-design.md`: all tables, indexes, and data contracts
-- [ ] 5.2 Write a schema migration script (`src/core/schema.ts`) that creates all tables on first run and is idempotent
-- [ ] 5.3 Write `scripts/verify-db.ts` — confirms schema is correct, prints row counts for each table, and validates data integrity
+- [x] 5.1 Implement the schema from `specs/data-design.md`: all tables, indexes, and data contracts
+- [x] 5.2 Write a schema migration script (`src/core/schema.ts`) that creates all tables on first run and is idempotent
+- [x] 5.3 Write `scripts/verify-db.ts` — confirms schema is correct, prints row counts for each table, and validates data integrity
 
 ---
 

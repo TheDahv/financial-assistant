@@ -1,6 +1,7 @@
 import { Database } from 'better-sqlite3';
 import { MonarchClient } from '../core/monarch-client';
 import { ProgramResult } from '../types/programs';
+import { MonarchBudget, DBTransactionAggregate } from '../types/monarch';
 
 interface CategoryBudgetVariance {
   name: string;
@@ -44,22 +45,13 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
     const daysIntoMonth = today.getDate();
 
     // Fetch budgets from Monarch
-    const budgetsResponse: any = await monarch.getBudgets();
-    let budgets: any[] = [];
-
-    if (Array.isArray(budgetsResponse)) {
-      budgets = budgetsResponse;
-    } else if (budgetsResponse && typeof budgetsResponse === 'object') {
-      // Handle object responses
-      budgets = (budgetsResponse as any).budgets || Object.values(budgetsResponse);
-    }
-
+    const budgetsResponse = await monarch.getBudgets();
+    const budgets = Array.isArray(budgetsResponse) ? budgetsResponse : [];
     const budgetMap = new Map<string, number>();
 
-    for (const budget of budgets) {
-      // Normalize category name
-      const categoryName = budget?.category?.name || 'Uncategorized';
-      budgetMap.set(categoryName.toLowerCase(), budget?.limitAmount || 0);
+    for (const budget of budgets as MonarchBudget[]) {
+      const categoryName = budget.category?.name || 'Uncategorized';
+      budgetMap.set(categoryName.toLowerCase(), budget.limitAmount || 0);
     }
 
     // Query MTD transactions from database
@@ -71,7 +63,7 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
          WHERE date >= ? AND date <= ?
          GROUP BY category`
       )
-      .all(monthStart, asOf) as any[];
+      .all(monthStart, asOf) as DBTransactionAggregate[];
 
     // Build category analysis
     const categoryMap = new Map<string, CategoryBudgetVariance>();
@@ -109,10 +101,10 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
       if (!categoryMap.has(categoryLower)) {
         // Find original case from monarch
         let original = categoryLower;
-        for (const b of budgets) {
-          const bCategoryName = ((b as any).category?.name || 'Uncategorized').toLowerCase();
+        for (const b of budgets as MonarchBudget[]) {
+          const bCategoryName = (b.category?.name || 'Uncategorized').toLowerCase();
           if (bCategoryName === categoryLower) {
-            original = (b as any).category?.name || 'Uncategorized';
+            original = b.category?.name || 'Uncategorized';
             break;
           }
         }

@@ -483,8 +483,34 @@ launchctl load ~/Library/LaunchAgents/com.home.financial-assistant.plist
 
 ### Types and Interfaces
 
+**Never use `any`.** It defeats TypeScript's type safety. Instead:
+
 ```typescript
-// Define all data types. Avoid `any`.
+// ❌ BAD: Defeats type safety
+const result: any = await someCall();
+const name = result.user.name;  // No type checking!
+
+// ✅ GOOD: Define the structure
+interface UserResponse {
+  user: {
+    id: string;
+    name: string;
+  };
+}
+const result: UserResponse = await someCall();
+const name = result.user.name;  // Type-safe
+
+// ✅ GOOD: When calling external APIs, assert specific types
+const data = db.prepare('SELECT * FROM transactions').all() as DBTransaction[];
+// or
+const budgets = Array.isArray(response) ? response : [];
+const typedBudgets = budgets as MonarchBudget[];
+```
+
+**Types for common patterns:**
+
+```typescript
+// Define all data types explicitly
 interface Account {
   id: string;
   name: string;
@@ -496,10 +522,50 @@ type Money = {
   currency: 'USD' | 'EUR' | 'GBP';
 };
 
-// Time representation
-type DateTime = string; // ISO8601
-type Date = string;    // YYYY-MM-DD
+// Time representation (always strings for consistency with DB)
+type DateTime = string; // ISO8601: "2026-03-15T14:30:00Z"
+type Date = string;    // YYYY-MM-DD: "2026-03-15"
+
+// Database query results
+interface DBTransaction {
+  id: string;
+  date: string;
+  merchant: string;
+  amount: number;
+  category: string;
+}
+
+// Aggregated results
+interface DBTransactionAggregate {
+  category: string;
+  total: number;
+  count: number;
+}
+
+// External API responses (in src/types/monarch.ts)
+interface MonarchBudget {
+  id: string;
+  category?: { id: string; name: string };
+  limitAmount: number;
+}
 ```
+
+**If you need to handle unknown structures temporarily:**
+
+```typescript
+// Temporary union type while documenting actual structure
+const response: { total?: number; count?: number } | undefined =
+  db.prepare('...').get() as { total?: number; count?: number } | undefined;
+
+if (response?.count && response.count > 0) {
+  const average = response.total / response.count;
+}
+```
+
+**Rule of thumb:** If you're typing something as `any`, you either:
+1. Haven't defined the proper interface yet — stop and create it
+2. Are handling unknown runtime data — use a union type or discriminated union instead
+3. Are interfacing with an untyped library — wrap it in a typed module or define types in `src/types/`
 
 ### Error Handling
 

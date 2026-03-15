@@ -1,6 +1,7 @@
 import { Database } from 'better-sqlite3';
 import { MonarchClient } from '../core/monarch-client';
 import { ProgramResult } from '../types/programs';
+import { DBTransactionAggregate } from '../types/monarch';
 
 interface CategoryTotals {
   name: string;
@@ -51,15 +52,15 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
          GROUP BY category
          ORDER BY total DESC`
       )
-      .all(startDate, endDate) as any[];
+      .all(startDate, endDate) as DBTransactionAggregate[];
 
     // Query previous week for comparison
     const prevWeek = db
       .prepare(`SELECT SUM(amount) as total FROM transactions WHERE date >= ? AND date <= ?`)
-      .get(prevStartDate, prevEndDate) as any;
+      .get(prevStartDate, prevEndDate) as { total: number } | undefined;
 
     const currentWeekTotal = currentWeek.reduce((sum, row) => sum + row.total, 0);
-    const previousWeekTotal = prevWeek?.total || 0;
+    const previousWeekTotal = prevWeek && prevWeek.total ? prevWeek.total : 0;
 
     // Calculate week-over-week change
     const weekOverWeek =

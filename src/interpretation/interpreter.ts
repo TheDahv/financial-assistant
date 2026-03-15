@@ -22,7 +22,9 @@ export class InterpretationAgent {
     this.model = new ChatAnthropic({
       modelName: process.env.LLM_MODEL || 'claude-sonnet-4-6',
       apiKey: process.env.LLM_API_KEY,
-      topP: undefined, // Don't use top_p sampling for this model
+      temperature: 1, // Claude's default; required parameter
+      maxTokens: 1024,
+      // Don't set topP - let the API use its defaults
     });
     // Read AGENTS.md once at construction
     this.agentsMdContent = readFileSync(resolve('AGENTS.md'), 'utf-8');

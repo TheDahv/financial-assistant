@@ -786,6 +786,190 @@ const tokens = response.response_metadata?.token_usage?.output_tokens;
 const content = response.content;  // String
 ```
 
+### Service Initialization Order (Main Entry Point)
+
+The main `src/index.ts` follows a strict initialization order. This ensures all dependencies are ready before services start:
+
+```typescript
+async function main(): Promise<void> {
+  // 1. Validate environment variables (fail fast)
+  const requiredEnv = ['MONARCH_EMAIL', 'TELEGRAM_BOT_TOKEN', ...];
+  for (const envVar of requiredEnv) {
+    if (!process.env[envVar]) {
+      logger.error(`Missing required environment variable: ${envVar}`);
+      process.exit(1);
+    }
+  }
+
+  try {
+    // 2. Initialize database (singleton)
+    const db = DatabaseManager.getInstance();
+
+    // 3. Initialize external services (Monarch, LLM, etc.)
+    const monarch = new MonarchClient({...});
+    await monarch.initialize();
+
+    // 4. Initialize agent/service layer (interpretation)
+    const interpreter = new InterpretationAgent(db);
+
+    // 5. Initialize job runner (scheduler)
+    const jobRunner = new JobRunner(monarch, interpreter, db);
+
+    // 6. Initialize bot/listener (Telegram)
+    const bot = new TelegramBotService(token, chatId, whitelist, db);
+
+    // 7. Start services
+    await jobRunner.start();
+    await bot.sendStartupMessage();
+
+    // 8. Handle graceful shutdown
+    const shutdown = async (signal: string) => {
+      logger.info({ signal }, 'Shutdown signal received');
+      await bot.sendShutdownMessage();
+      jobRunner.stop();
+      bot.stop();
+      DatabaseManager.close();
+      process.exit(0);
+    };
+
+    process.on('SIGTERM', () => shutdown('SIGTERM'));
+    process.on('SIGINT', () => shutdown('SIGINT'));
+
+    // 9. Global error handlers
+    process.on('uncaughtException', (error) => {
+      logger.error(error, 'Uncaught exception');
+      process.exit(1);
+    });
+  } catch (error) {
+    logger.error(error, 'Fatal error during startup');
+    process.exit(1);
+  }
+}
+
+main();
+```
+
+**Key points:**
+- Validate environment variables before any initialization
+- Initialize dependencies in dependency order (DB → external services → agents → listeners)
+- Start services only after all initialization is complete
+- Set up signal handlers for graceful shutdown
+- Always call `process.exit()` with appropriate code (0 = success, 1 = error)
+
+### Telegram Message Handling Pattern
+
+Telegram message handlers follow this pattern:
+
+```typescript
+private async handleMessage(msg: TelegramBot.Message): Promise<void> {
+  const userId = msg.from?.id.toString();
+  const chatId = msg.chat.id;
+  const text = msg.text || '';
+
+  // 1. Check authorization (whitelist, admin, etc.)
+  if (!userId || !this.whitelistUserIds.has(userId)) {
+    logger.debug({ userId }, 'Message ignored (unauthorized)');
+    return;  // Silently ignore
+  }
+
+  logger.info({ userId, text: text.substring(0, 50) }, 'Message received');
+
+  try {
+    // 2. Route based on message type
+    if (text.startsWith('/')) {
+      await this.routeCommand(text, chatId, userId);
+    } else {
+      await this.handleNaturalLanguage(text, chatId, userId);
+    }
+  } catch (error) {
+    // 3. Always send error response to user
+    logger.error({ userId, error: error.message }, 'Message handling failed');
+    await this.bot.sendMessage(chatId, '❌ An error occurred processing your message');
+  }
+}
+```
+
+**Key points:**
+- Check authorization first; silently ignore unauthorized users (no error message)
+- Log message receipt with user ID and truncated text
+- Wrap all logic in try/catch
+- Always send a response to the user (either result or error message)
+
+### Telegram Command Routing Pattern
+
+Command handlers are dispatched via switch statement:
+
+```typescript
+private async routeCommand(command: string, chatId: number, userId: string): Promise<void> {
+  try {
+    switch (command.toLowerCase()) {
+      case '/pause':
+        await this.handlePause(chatId);
+        break;
+      case '/resume':
+        await this.handleResume(chatId);
+        break;
+      case '/programs':
+        await this.handlePrograms(chatId);
+        break;
+      default:
+        await this.bot.sendMessage(chatId, `❓ Unknown command: ${command}`);
+    }
+  } catch (error) {
+    logger.error({ command, error: error.message }, 'Command handler failed');
+    await this.bot.sendMessage(chatId, `❌ Failed to execute ${command}`);
+  }
+}
+```
+
+Each handler updates database state, queries data, and sends a response:
+
+```typescript
+private async handlePause(chatId: number): Promise<void> {
+  // 1. Update database state
+  this.db.prepare(`INSERT INTO bot_state (key, value) VALUES ('paused', 'true')
+    ON CONFLICT(key) DO UPDATE SET value = 'true'`).run();
+
+  // 2. Log the action
+  logger.info('Bot paused');
+
+  // 3. Send confirmation to user
+  await this.bot.sendMessage(chatId, '⏸️ Bot paused. Use /resume to restart.');
+}
+```
+
+### Graceful Shutdown Pattern
+
+Always register signal handlers and perform cleanup:
+
+```typescript
+const shutdown = async (signal: string) => {
+  logger.info({ signal }, 'Shutdown signal received');
+
+  // 1. Notify users
+  await bot.sendShutdownMessage();
+
+  // 2. Stop services
+  jobRunner.stop();
+  bot.stop();
+
+  // 3. Close database connection
+  DatabaseManager.close();
+
+  // 4. Exit with success code
+  process.exit(0);
+};
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
+```
+
+This ensures:
+- Users are notified before the bot goes down
+- All services are cleanly stopped
+- Database connections are properly closed
+- Process exits cleanly (exit code 0)
+
 ## Interface-First Design
 
 Before implementing a module:

@@ -1,0 +1,547 @@
+# Development Guide
+
+This document is a reference for developers implementing and extending the financial assistant system. Read this after reviewing README.md and AGENTS.md.
+
+## Directory Structure
+
+```
+src/
+├── core/                    # Core infrastructure
+│   ├── database.ts          # SQLite connection, schema initialization
+│   └── monarch-client.ts    # Monarch Money MCP client wrapper
+│
+├── repositories/            # Data access layer
+│   ├── transaction.ts       # Transaction queries and upserts
+│   ├── account.ts           # Account data access
+│   └── analysis-result.ts   # Analysis results persistence
+│
+├── programs/                # Analysis programs (pure computation)
+│   ├── __tests__/           # Unit tests for programs
+│   ├── budget-variance.ts
+│   ├── daily-spend-summary.ts
+│   ├── weekly-category-totals.ts
+│   ├── monthly-category-trends.ts
+│   ├── net-worth-snapshot.ts
+│   └── recurring-transactions.ts
+│
+├── bot/                     # Telegram integration
+│   └── telegram.ts          # Message listener and command routing
+│
+├── routing/                 # LLM agent and tool routing
+│   ├── __tests__/
+│   ├── agent-executor.ts    # Langchain agent with AGENTS.md + tools
+│   └── tool-wrapper.ts      # Tool binding to programs
+│
+├── interpretation/          # Result interpretation
+│   └── agent.ts             # Program result → LLM narrative
+│
+├── llm/                     # LLM integration
+│   ├── __tests__/
+│   ├── client.ts            # Langchain wrapper, provider abstraction
+│   └── token-counter.ts     # Token usage tracking
+│
+└── scheduler/               # Job orchestration
+    ├── __tests__/
+    └── job-runner.ts        # Application-owned scheduler
+
+scripts/
+├── verify-monarch.ts        # Test Monarch connectivity
+├── verify-db.ts             # Verify database schema
+└── healthcheck.ts           # System health check
+
+mcp/
+└── tools/                   # MCP tool definitions (JSON)
+    ├── budget-variance.json
+    ├── daily-spend.json
+    ├── weekly-category-totals.json
+    ├── monthly-category-trends.json
+    ├── net-worth.json
+    └── recurring-transactions.json
+
+tests/
+├── fixtures/                # Test data and fixtures
+└── integration/             # End-to-end integration tests
+```
+
+## Writing Analysis Programs
+
+### Program Contract
+
+Every analysis program is a module that exports an async function matching this signature:
+
+```typescript
+interface AnalysisProgram {
+  run(db: Database, monarchClient: MonarchClient): Promise<AnalysisResult>;
+}
+
+interface AnalysisResult {
+  success: boolean;
+  timestamp: string;           // ISO8601
+  program: string;             // e.g., "budget-variance"
+  data: Record<string, any>;   // Analysis output (JSON structure defined per program)
+  error?: string;              // Error message if success === false
+}
+```
+
+### Key Constraints
+
+- **Pure computation:** No side effects, no LLM calls, no external API calls (except reading from database and Monarch)
+- **Deterministic:** Same input → same output. No randomness, no timestamps in calculations.
+- **Error handling:** Return `{ success: false, error: "message" }` instead of throwing. Let the caller decide what to do.
+- **Performance:** Programs run on a schedule; keep execution time under 30 seconds.
+
+### Example Program
+
+```typescript
+// src/programs/daily-spend-summary.ts
+import { Database } from '../core/database';
+import { MonarchClient } from '../core/monarch-client';
+import { TransactionRepository } from '../repositories/transaction';
+
+interface DailySpendResult {
+  date: string;              // YYYY-MM-DD (yesterday)
+  totalSpent: number;
+  byCategory: Record<string, number>;
+  transactionCount: number;
+  averageLast3Days: number;
+}
+
+async function run(db: Database, monarchClient: MonarchClient): Promise<AnalysisResult> {
+  try {
+    const repo = new TransactionRepository(db);
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const dateStr = yesterday.toISOString().split('T')[0];
+
+    // Query yesterday's transactions
+    const transactions = await repo.query({
+      startDate: dateStr,
+      endDate: dateStr
+    });
+
+    // Calculate totals by category
+    const byCategory: Record<string, number> = {};
+    let totalSpent = 0;
+    for (const tx of transactions) {
+      byCategory[tx.category] = (byCategory[tx.category] || 0) + tx.amount;
+      totalSpent += tx.amount;
+    }
+
+    // Calculate 3-day average
+    const last3Days = await repo.query({
+      startDate: new Date(yesterday.getTime() - 3 * 86400000).toISOString().split('T')[0],
+      endDate: dateStr
+    });
+    const average3Day = last3Days.length > 0 ? last3Days.reduce((sum, tx) => sum + tx.amount, 0) / 3 : 0;
+
+    const result: DailySpendResult = {
+      date: dateStr,
+      totalSpent,
+      byCategory,
+      transactionCount: transactions.length,
+      averageLast3Days: average3Day
+    };
+
+    return {
+      success: true,
+      timestamp: new Date().toISOString(),
+      program: 'daily-spend-summary',
+      data: result
+    };
+  } catch (err) {
+    return {
+      success: false,
+      timestamp: new Date().toISOString(),
+      program: 'daily-spend-summary',
+      data: {},
+      error: err instanceof Error ? err.message : 'Unknown error'
+    };
+  }
+}
+
+export { run, DailySpendResult };
+```
+
+### Testing Analysis Programs
+
+Use fixture data (known transactions) to test programs in isolation:
+
+```typescript
+// src/programs/__tests__/daily-spend-summary.test.ts
+import { createTestDatabase } from '../../core/test-utils';
+import { run } from '../daily-spend-summary';
+
+describe('daily-spend-summary', () => {
+  let db: Database;
+
+  beforeEach(async () => {
+    db = createTestDatabase();
+    // Load fixture data
+    await db.exec(`
+      INSERT INTO transactions (id, date, merchant, amount, category, account_id, status)
+      VALUES
+        ('1', '2026-03-13', 'Whole Foods', 45.00, 'groceries', 'acc-1', 'posted'),
+        ('2', '2026-03-13', 'Spotify', 14.99, 'entertainment', 'acc-1', 'posted'),
+        ('3', '2026-03-12', 'Gas Station', 50.00, 'transport', 'acc-1', 'posted');
+    `);
+  });
+
+  it('calculates daily spending correctly', async () => {
+    const result = await run(db, mockMonarchClient);
+
+    expect(result.success).toBe(true);
+    expect(result.data.totalSpent).toBe(59.99);
+    expect(result.data.byCategory.groceries).toBe(45.00);
+    expect(result.data.byCategory.entertainment).toBe(14.99);
+  });
+});
+```
+
+## Writing MCP Tools
+
+### Tool Definition
+
+Each analysis program needs a corresponding MCP tool definition at `mcp/tools/[name].json`:
+
+```json
+{
+  "name": "daily_spend",
+  "description": "Get yesterday's spending snapshot and category breakdown. Use when asked: 'What did I spend yesterday?', 'Daily breakdown?', 'Yesterday's spending?'",
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": []
+  }
+}
+```
+
+The `name` field must match the tool name. The `description` tells the LLM when to invoke this tool.
+
+### Tool Binding
+
+At runtime, the bot loads tool definitions and binds them to analysis program execution:
+
+```typescript
+// src/routing/tool-wrapper.ts
+import { Tool } from 'langchain/agents';
+import { run as runDailySpend } from '../programs/daily-spend-summary';
+
+function createToolWrapper(toolDef: MCPToolDefinition, db: Database, monarchClient: MonarchClient): Tool {
+  return {
+    name: toolDef.name,
+    description: toolDef.description,
+    inputSchema: toolDef.inputSchema,
+    async func(input: Record<string, any>): Promise<string> {
+      const result = await runDailySpend(db, monarchClient);
+
+      // Return narrative if available, otherwise raw JSON
+      if (result.success && result.narrative) {
+        return result.narrative;
+      }
+      return JSON.stringify(result.data, null, 2);
+    }
+  };
+}
+```
+
+## Security Guidelines
+
+### Credentials and Secrets
+
+- **Never** commit `.env` or credentials to git
+- Store all secrets in `.env` (which is in `.gitignore`)
+- Load secrets at startup; pass them to modules that need them
+- Use `.env.example` to document required variables with placeholder values
+
+### User Whitelist
+
+- Whitelisted user IDs are stored in `.env` as a comma-separated list
+- The bot checks every message against the whitelist and silently ignores unwhitelisted users
+- No error message is sent to unwhitelisted users
+
+### Session Files
+
+- Monarch MCP sessions are persisted locally (configured in `.env`)
+- Session files contain credentials and should not be committed to git
+- Add session file patterns to `.gitignore`
+
+## Testing Conventions
+
+### Unit Tests
+
+- Co-located with source code: `src/module/__tests__/module.test.ts`
+- Use Jest as the test framework
+- Fixture data in `tests/fixtures/`
+- Mock external dependencies (Monarch client, Telegram API)
+
+### Integration Tests
+
+- Full end-to-end tests in `tests/integration/`
+- Use real database and schema (created fresh per test)
+- Example: transaction sync, scheduler execution, agent routing
+
+### Running Tests
+
+```bash
+npm test                          # Run all tests
+npm test -- budget-variance       # Run specific test file
+npm run test:watch                # Watch mode
+npm run test:coverage             # Coverage report
+```
+
+### Coverage Targets
+
+- **Core infrastructure:** >90% (database, repositories)
+- **Programs:** >85% (deterministic functions, testable)
+- **Bot and routing:** >70% (more integration-heavy, harder to mock)
+
+## How to Run the System
+
+### Startup Order
+
+1. **Load configuration:** Read `.env` file
+2. **Initialize database:** Create schema if needed
+3. **Load tool definitions:** Read `mcp/tools/*.json`
+4. **Connect to Monarch:** Test MCP client
+5. **Start scheduler:** Load program registry, build cron schedule
+6. **Start Telegram bot:** Begin listening for messages
+7. **Send startup message:** Notify group that bot is running
+
+### Configuration
+
+All configuration comes from `.env`:
+
+```bash
+# Monarch credentials
+MONARCH_EMAIL=user@example.com
+MONARCH_PASSWORD=...
+MONARCH_MFA_SECRET=...
+
+# LLM
+LLM_API_KEY=sk-...
+LLM_MODEL=claude-3-5-sonnet-20241022
+LLM_TOKEN_CEILING=30000
+
+# Telegram
+TELEGRAM_BOT_TOKEN=...
+TELEGRAM_GROUP_CHAT_ID=...
+TELEGRAM_WHITELIST_USER_IDS=123456,789012
+
+# Database
+DATABASE_PATH=/path/to/financial-assistant.db
+
+# Environment
+NODE_ENV=production
+LOG_LEVEL=info
+```
+
+### Running Locally
+
+```bash
+# Install dependencies
+npm install
+
+# Verify configuration
+npm run verify-monarch
+npm run verify-db
+
+# Run the application
+npm start
+```
+
+### Running on macOS
+
+The application runs persistently via a LaunchAgent. To set up:
+
+1. Create a plist file at `~/Library/LaunchAgents/com.home.financial-assistant.plist`
+2. Configure it to start the application on login
+3. Configure it to restart if the process exits
+4. Load: `launchctl load ~/Library/LaunchAgents/com.home.financial-assistant.plist`
+5. Unload: `launchctl unload ~/Library/LaunchAgents/com.home.financial-assistant.plist`
+
+## Coding Conventions
+
+### File and Naming
+
+- Filenames: kebab-case (`transaction-repository.ts`)
+- Classes: PascalCase (`TransactionRepository`)
+- Functions: camelCase (`calculateVariance`)
+- Constants: UPPER_SNAKE_CASE (`DATABASE_PATH`)
+- Interfaces: PascalCase (no `I` prefix required)
+
+### Types and Interfaces
+
+```typescript
+// Define all data types. Avoid `any`.
+interface Account {
+  id: string;
+  name: string;
+  balance: Money;
+}
+
+type Money = {
+  amount: number;
+  currency: 'USD' | 'EUR' | 'GBP';
+};
+
+// Time representation
+type DateTime = string; // ISO8601
+type Date = string;    // YYYY-MM-DD
+```
+
+### Error Handling
+
+- At boundaries (external APIs, Monarch): catch and log, throw ApplicationError
+- Within components: let errors propagate; test will catch them
+- In programs: return `{ success: false, error: "..." }`
+
+```typescript
+// Good: handle at boundary
+try {
+  const result = await externalService.call();
+  return result;
+} catch (err) {
+  logger.error('Service call failed', { error: err.message });
+  throw new ApplicationError('Failed to fetch data', { cause: err });
+}
+
+// Within function: trust contract
+function calculateMetric(data: Data): number {
+  return data.values.reduce((a, b) => a + b, 0); // No defensive check needed
+}
+```
+
+### Comments
+
+- No redundant comments
+- Comments explain *why*, not *what*
+- Especially for non-obvious logic
+
+```typescript
+// Good: explains reasoning
+// Pace-to-limit: if today is day 14 of 31 and we've spent $200 of a $500 budget,
+// we're on pace to spend $714 for the month. Flag this early.
+const paceToLimit = dailyBudget / (monthLength / daysElapsed);
+
+// Avoid: restates code
+// Add amount to total
+total += amount;
+```
+
+### Async/Await
+
+Always use `async/await`, never `.then()` chains:
+
+```typescript
+// Good
+async function fetchAndProcess() {
+  const data = await fetchData();
+  const result = await processData(data);
+  return result;
+}
+
+// Avoid
+function fetchAndProcess() {
+  return fetchData().then(data => processData(data));
+}
+```
+
+## Logging
+
+Use structured logging (JSON format) with context:
+
+```typescript
+logger.info('Program started', { program: 'budget-variance', timestamp: new Date().toISOString() });
+logger.debug('Query executed', { rows: 145, duration: 23 });
+logger.error('Program failed', { program: 'budget-variance', error: err.message });
+```
+
+## Interface-First Design
+
+Before implementing a module:
+
+1. Define the interface (contract)
+2. Define the data types
+3. Implement the interface
+4. Test against the interface
+
+```typescript
+// 1. Define the contract
+interface TransactionRepository {
+  query(q: TransactionQuery): Promise<Transaction[]>;
+  insert(t: Transaction): Promise<void>;
+}
+
+// 2. Define types
+interface TransactionQuery {
+  startDate: string;
+  endDate: string;
+  category?: string;
+}
+
+// 3. Implement
+class SQLiteTransactionRepository implements TransactionRepository {
+  // ...
+}
+
+// 4. Test
+expect(repo).toHaveProperty('query');
+expect(repo).toHaveProperty('insert');
+```
+
+## Extending the System
+
+### Adding a New Analysis Program
+
+1. Write the program in `src/programs/[name].ts` (must match the contract)
+2. Write unit tests in `src/programs/__tests__/[name].test.ts`
+3. Create MCP tool definition at `mcp/tools/[name].json`
+4. Register the program: `npm run register-program -- ...`
+5. Update AGENTS.md if needed (add to tool list)
+
+### Adding a New MCP Tool
+
+1. Write the tool definition at `mcp/tools/[name].json`
+2. Bind it at startup in `src/routing/tool-wrapper.ts`
+3. Update AGENTS.md with description and usage guidelines
+4. Write unit tests for the tool binding
+
+### Modifying the Database Schema
+
+1. Edit `src/core/schema.ts`
+2. Add a migration function
+3. Ensure migrations are idempotent (safe to run multiple times)
+4. Test with `npm run verify-db`
+
+## Useful Commands
+
+```bash
+# Development
+npm start                        # Run application
+npm run dev                      # Run with nodemon (auto-restart)
+npm test                         # Run tests
+npm run test:watch               # Watch mode
+npm run test:coverage            # Coverage report
+
+# Verification
+npm run verify-monarch           # Test Monarch connectivity
+npm run verify-db                # Test database
+npm run healthcheck              # Full system check
+
+# Program management
+npm run register-program -- ...  # Register a new program
+npm run list-programs            # Show all programs
+npm run run-program <name>       # Manually trigger a program
+
+# Cleanup
+npm run clean                    # Remove build artifacts
+npm run reset-db                 # Reset database (development only)
+```
+
+## References
+
+- **AGENTS.md** — LLM system prompt (role, tools, constraints)
+- **SYSTEM.md** — Runtime context (push/pull modes, pause state)
+- **specs/architecture-design.md** — Detailed design, LLM interaction model
+- **specs/analysis-programs-design.md** — Program specifications
+- **specs/data-design.md** — Database schema

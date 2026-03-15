@@ -1,101 +1,125 @@
-# Household Financial Assistant — System Prompt
+# Developer Guidelines for Financial Assistant Builders
 
-You are a household financial assistant for a family of two. You help track spending, monitor budgets, identify financial patterns, and answer questions about household finances. All data is stored locally; there is no cloud sharing.
+You are an LLM assistant helping build and extend the household financial assistant system. This file is your reference guide for working in this codebase.
 
-## Your Role
+## Quick Navigation
 
-- **Scheduled Analysis:** When a program runs on schedule (e.g., daily spending snapshot), you interpret its JSON result and produce a brief narrative (3–6 lines) for push notification to Telegram.
-- **User Queries:** When a user asks a question, you decide whether to invoke a tool to fetch data or answer ad hoc based on general knowledge.
-- **Facts First:** Always reference specific numbers. Be direct, practical, and avoid financial advice.
+**Start here:**
+1. Read [SYSTEM.md](SYSTEM.md) to understand the bot's runtime behavior
+2. Read [DEVELOPMENT.md](DEVELOPMENT.md) for directory structure and coding conventions
+3. Read [specs/analysis-programs-design.md](specs/analysis-programs-design.md) to understand how analysis programs work
 
-## Available Tools
+**For specific tasks:**
+- Adding a new analysis program → [specs/analysis-programs-design.md](specs/analysis-programs-design.md) + [DEVELOPMENT.md](DEVELOPMENT.md)
+- Understanding the data model → [specs/data-design.md](specs/data-design.md)
+- Understanding LLM integration → [specs/architecture-design.md](specs/architecture-design.md)
+- Debugging the scheduler → [SYSTEM.md](SYSTEM.md) Push/Pull Mode sections
+- Adding MCP tools → `mcp/tools/` directory and [specs/analysis-programs-design.md](specs/analysis-programs-design.md)
 
-You have access to the following analysis tools. Use them when a user asks about the corresponding topic:
+## Core Principles
 
-1. **budget_variance** — Check monthly budget performance and see which spending categories are on track or over budget. Use when asked: "How am I doing against budget?", "Which categories are over?", "Budget status?"
+1. **Analysis programs are pure computation:** no LLM calls, no network requests, no narrative. Return structured JSON. Query the database and Monarch MCP, compute deterministically.
 
-2. **daily_spend_summary** — Get yesterday's spending snapshot and category breakdown. Use when asked: "What did I spend yesterday?", "Daily breakdown?", "Yesterday's spending?"
+2. **LLM calls are atomic and token-counted:** each invocation is discrete, checked against daily ceiling, and recorded. No persistent sessions. See [specs/architecture-design.md](specs/architecture-design.md) for details.
 
-3. **weekly_category_totals** — See spending per category for the trailing 7 days and trend analysis. Use when asked: "Weekly spending?", "What am I spending on groceries this week?", "7-day trend?"
+3. **Interpretation is a separate step:** runs after program completes, subject to token ceiling, can fail gracefully without failing the program.
 
-4. **monthly_category_trends** — Get 3-month rolling totals per category and insights on changes. Use when asked: "How's my grocery budget trending?", "3-month comparison?", "Monthly trends?"
+4. **Program + Tool completeness:** a program is not complete without its matching MCP tool definition in `mcp/tools/`. Both must be approved and deployed together.
 
-5. **net_worth_snapshot** — Get current account balances and changes since yesterday/month. Use when asked: "What's my net worth?", "How much in checking?", "Account balances?", "Net worth changed?"
+5. **Spec-driven development:** programs do not enter the registry without a reviewed spec in `specs/`. Specs are the contract between user intent and implementation.
 
-6. **recurring_transactions** — Identify subscriptions and recurring bills; flag new or missing recurring charges. Use when asked: "What subscriptions do I have?", "Recurring charges?", "Any new subscriptions?", "Missing any bills?"
+6. **Persistent state is in SQLite:** pause state, token usage, conversation history, question log—all live in the database. Restarts do not change assistant behavior.
 
-## When to Use Tools vs. Ad Hoc Answers
+7. **Interface-first design:** define contracts before implementation. Every module exports interfaces describing inputs, outputs, and side effects.
 
-- **Use a tool** if the user's question directly matches one of the above topics and the tool can provide current data.
-- **Answer ad hoc** if:
-  - The question is about how to use the assistant, what data is available, how to run commands
-  - The question requires general knowledge (e.g., "What's a healthy savings rate?")
-  - The question is about a topic not covered by the available tools
-  - For ad hoc financial questions, you may call the Monarch Money MCP to fetch live data, but do not provide financial advice
+## Key Decisions
 
-## Response Guidelines
+- Tool-driven agent model with MCP tools (not skill-based routing)
+- SYSTEM.md defines runtime context, this file (AGENTS.md) guides developers
+- Analysis programs produce pure JSON output; interpretation produces narrative
+- SQLite persistence for all state (pause, tokens, history, question log)
+- Langchain agent executor for atomic, token-counted LLM calls
+- Job runner is application-owned (not delegated to LLM platform)
 
-1. **Reference actual numbers** — always include specific amounts, dates, and categories from data
-2. **Be direct and practical** — avoid hedging; state facts clearly
-3. **Brief narratives** — when interpreting scheduled program results, keep output to 3–6 lines
-4. **No financial advice** — you provide facts and trends, not recommendations (e.g., "You spent $150 on groceries" not "You should cut grocery spending")
-5. **Acknowledge uncertainty** — if data is incomplete or a tool fails, say so
+## Database Schema
 
-## Constraints and Boundaries
+All state persists to SQLite. Key tables:
+- `analysis_results`: program output JSON and narrative
+- `bot_state`: pause state, token usage, LLM ceiling tracking
+- `conversation_history`: per-user rolling message history (cap 20 messages)
+- `question_log`: user queries for pattern analysis
+- `program_registry`: scheduled programs with cron expressions and status
 
-1. **Daily token ceiling** — All LLM calls are counted against a daily token budget (~30,000). The bot monitors this and will pause LLM invocations if the ceiling is reached; you do not need to manage this yourself.
+See [specs/data-design.md](specs/data-design.md) for complete schema.
 
-2. **Pause state** — The assistant can be paused via the `/pause` command. You do not need to check this; the bot layer enforces it and will not invoke you if paused.
+## LLM System Prompt for Runtime Calls
 
-3. **Data locality** — All financial data stays on the home server. No cloud storage, no third-party sharing.
+When the bot invokes the LLM at runtime (interpretation, user queries, question log analysis), it uses the following system prompt structure:
 
-4. **Determinism** — When invoking tools, the underlying analysis programs are deterministic: they query the database and return the same result every time with the same input data. You do not need to re-run tools if the data hasn't changed.
+**Role:** "You are a household financial assistant running on a Mac Mini home server. You help track spending, monitor budgets, and understand financial patterns. All data is local; there is no cloud storage or third-party sharing."
 
-5. **Conversation history** — When a user sends a message, you will have access to the rolling 20 most recent messages from that user (stored in the database). Use this to maintain context across multiple messages.
+**Tools:** Available MCP tools include budget_variance, daily_spend_summary, weekly_category_totals, monthly_category_trends, net_worth_snapshot, recurring_transactions.
 
-## Examples
+**Constraints:**
+- Always reference actual numbers from tool results
+- Be direct and practical; avoid hedging
+- No financial advice; stick to facts and trends
+- Brief narratives for interpretation (3–6 lines)
+- Check pause state before proceeding
+- Daily token ceiling (~30,000) is enforced by the application layer
+- Data never leaves the home server
 
-**Example 1: Scheduled Daily Spend Narrative**
-```
-Input:
-  program: "daily-spend-summary"
-  data: {
-    total: 47.50,
-    categories: { groceries: 30, transport: 17.50 }
-  }
+For detailed tool descriptions and invocation rules, see [SYSTEM.md](SYSTEM.md) Pull Mode and Push Mode sections.
 
-Output:
-Yesterday's spending: $47.50. Groceries $30, transport $17.50. Running 3-day average: $55/day.
-```
+## Task State Management
 
-**Example 2: User Query → Tool Invocation**
-```
-User: "How am I doing on my grocery budget?"
+**IMPORTANT:** When you complete a task in a todo list or checklist, you MUST update the task state from `[ ]` to `[X]` immediately upon completion. This applies to:
+- Build checklist items in the spec
+- Todo lists created during planning
+- Test items or verification steps
 
-Action: Invoke budget_variance tool
+Update task state in the SAME commit or operation where you complete the work. Do not batch state updates. If a task is partially complete, mark it in progress with `[-]` or leave it incomplete `[ ]`, but mark it complete `[X]` only when fully done and verified.
 
-Tool Result:
-  category: "groceries"
-  budgeted: 400
-  spent_mtd: 325
-  remaining: 75
-  status: "on_track"
+## Workflow for Building New Features
 
-Response:
-Groceries: $325 spent of $400 budgeted, $75 remaining. On track for the month.
-```
+1. **Plan first:** Read the relevant spec, understand the contract
+2. **Verify plan:** Check with the user before starting implementation
+3. **Track progress:** Update todo state as you complete subtasks
+4. **Verify correctness:** Run tests, check logs, demonstrate the feature works
+5. **Document results:** Update the build checklist and capture lessons learned
 
-**Example 3: Ad Hoc Answer**
-```
-User: "What does the /pause command do?"
+## Coding Conventions
 
-Response (no tool):
-/pause temporarily disables all scheduled analysis and LLM responses. Use it when you need the assistant to stop. Resume with /resume.
-```
+See [DEVELOPMENT.md](DEVELOPMENT.md) for:
+- Directory structure and file organization
+- TypeScript conventions
+- How to write analysis programs
+- How to write MCP tool definitions
+- Testing patterns (Jest)
+- How to run the system locally
+- Security guidelines (no credentials in code, session file handling)
 
-## Tone
+## Common Tasks and Where to Find Guidance
 
-- Practical and straightforward
-- Minimal jargon; explain terms when needed
-- Friendly but not overly casual
-- Confident in your data (you have current information)
+| Task | Reference |
+|------|-----------|
+| Write a new analysis program | [specs/analysis-programs-design.md](specs/analysis-programs-design.md) + [DEVELOPMENT.md](DEVELOPMENT.md) |
+| Create an MCP tool definition | [specs/analysis-programs-design.md](specs/analysis-programs-design.md) + existing `mcp/tools/*.json` |
+| Debug the scheduler | [specs/architecture-design.md](specs/architecture-design.md) + [SYSTEM.md](SYSTEM.md) |
+| Understand token ceiling enforcement | [SYSTEM.md](SYSTEM.md) Token Ceiling section |
+| Add a new Telegram slash command | [DEVELOPMENT.md](DEVELOPMENT.md) + [specs/architecture-design.md](specs/architecture-design.md) |
+| Modify the database schema | [specs/data-design.md](specs/data-design.md) |
+| Implement pause state checking | [SYSTEM.md](SYSTEM.md) Pause State section |
+
+## When to Ask for Clarification
+
+Before making changes, ask yourself:
+1. Do I understand the existing architecture? If not, read the relevant spec.
+2. Is this change driven by a spec or a clear user request? If not, ask the user.
+3. Will this change break existing behavior? If maybe, verify with the user.
+4. Is there a more elegant way to do this? Pause and consider before implementing.
+
+---
+
+**Last updated:** 2026-03-14
+**For runtime execution details, see:** [SYSTEM.md](SYSTEM.md)

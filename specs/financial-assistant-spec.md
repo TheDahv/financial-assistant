@@ -8,8 +8,8 @@ The system runs persistently on an always-on home server (Mac Mini). There is no
 
 The assistant uses a **tool-driven, agent-based model:**
 
-- **Push mode:** The application scheduler executes analysis programs on cron schedules. Programs query the database and return structured JSON results. An interpretation agent then invokes the LLM with AGENTS.md as context to produce a brief narrative. The scheduler pushes that narrative to Telegram.
-- **Pull mode:** A user messages the bot. The bot logs the question and passes it to an LLM agent with AGENTS.md as system prompt and available MCP tools. The LLM decides whether to invoke a tool or answer ad hoc. If a tool is invoked, the result is passed back to the LLM for final answer. Conversation history is maintained in the database.
+- **Push mode:** The application scheduler executes analysis programs on cron schedules. Programs query the database and return structured JSON results. An interpretation agent then invokes the LLM with the runtime system prompt (from SYSTEM.md) as context to produce a brief narrative. The scheduler pushes that narrative to Telegram.
+- **Pull mode:** A user messages the bot. The bot logs the question and passes it to an LLM agent with the runtime system prompt (from SYSTEM.md), available MCP tools, and conversation history. The LLM decides whether to invoke a tool or answer ad hoc. If a tool is invoked, the result is passed back to the LLM for final answer. Conversation history is maintained in the database.
 
 Each analysis program has a corresponding MCP tool definition. The tool's description enables the LLM to identify when to invoke the tool. A slash command bypasses tool selection and directly invokes the matching tool. A program is not considered complete until its matching tool definition exists.
 
@@ -28,36 +28,40 @@ Relevant files:
 
 This is the critical foundational step. Create two separate system prompt files at the repo root, each serving a distinct purpose:
 
-#### 0.1 SYSTEM.md (Runtime System Prompt)
+#### 0.1 SYSTEM.md (Runtime Execution Context)
 
-This file contains the system prompt loaded at runtime, optimized for the execution context. It defines behavior during scheduled program runs and user interactions.
+This file documents the bot's behavior during runtime execution: how scheduled program runs work (push mode), how user interactions are handled (pull mode), token ceiling enforcement, pause state management, and database integration. It is loaded at startup and referenced throughout the application lifecycle.
 
-- [ ] 0.1.1 Role statement optimized for runtime execution context
-- [ ] 0.1.2 Define behavior during scheduled program runs (push mode)
-- [ ] 0.1.3 Define behavior during user interactions (pull mode)
-- [ ] 0.1.4 Include pause state checking and LLM token ceiling awareness
+- [x] 0.1.1 Role statement optimized for runtime execution context
+- [x] 0.1.2 Define behavior during scheduled program runs (push mode)
+- [x] 0.1.3 Define behavior during user interactions (pull mode)
+- [x] 0.1.4 Include pause state checking and LLM token ceiling awareness
+- [x] 0.1.5 Include LLM system prompt structure for runtime invocations
 
-#### 0.2 AGENTS.md (Implementation System Prompt)
+#### 0.2 AGENTS.md (Developer Guidelines)
 
-This file is the system prompt for all LLM invocations in the running system. It is loaded at startup and included in every langchain agent executor call. See Section 2 below for complete specification.
+This file is a reference guide for LLM assistants (like Claude Code) building the system. It contains developer-facing guidance, pointers to specs and conventions, core principles, task management instructions, and decision context. It is NOT the runtime system prompt for the bot's LLM invocations.
 
-- [ ] 0.2.1 Role statement — "You are a household financial assistant..."
-- [ ] 0.2.2 Available tools — brief description of each MCP tool
-- [ ] 0.2.3 Tool invocation rules — when to use each tool vs. when to answer ad hoc
-- [ ] 0.2.4 Response guidelines — always reference actual numbers, be direct and practical
-- [ ] 0.2.5 Constraints — daily token ceiling, pause behavior, data locality, no financial advice
+- [x] 0.2.1 Quick navigation links to SYSTEM.md, DEVELOPMENT.md, and all relevant specs
+- [x] 0.2.2 Core principles of the system (pure computation, atomic LLM calls, spec-driven development, etc.)
+- [x] 0.2.3 Key architectural decisions and rationale
+- [x] 0.2.4 Database schema overview and table purposes
+- [x] 0.2.5 LLM system prompt structure for runtime calls (reference, not to be modified by developers)
+- [x] 0.2.6 Task state management instructions — assistants MUST mark tasks [X] upon completion
+- [x] 0.2.7 Workflow for building features and when to ask for clarification
+- [x] 0.2.8 Common tasks and where to find guidance
 
 ---
 
 ### 1. Repository and Project Setup
 
-- [ ] 1.1 Initialize a Git repository for the project
-- [ ] 1.2 Create a `README.md` describing the project, its components, and how to run it
-- [ ] 1.3 Create a `SYSTEM.md` file at the repo root (see section 0.1) — runtime system prompt for execution context
-- [ ] 1.4 Create an `AGENTS.md` file at the repo root (see section 2) — system prompt for all LLM invocations
-- [ ] 1.5 Create a `DEVELOPMENT.md` file at the repo root (see section 2.5) — developer reference and conventions
-- [ ] 1.6 Create an `mcp/tools/` directory at the repo root for JSON tool definitions (see section 3)
-- [ ] 1.7 Create a `.env.example` file documenting all required environment variables with placeholder values and descriptions:
+- [x] 1.1 Initialize a Git repository for the project
+- [x] 1.2 Create a `README.md` describing the project, its components, and how to run it
+- [x] 1.3 Create a `SYSTEM.md` file at the repo root (see section 0.1) — runtime system prompt for execution context
+- [x] 1.4 Create an `AGENTS.md` file at the repo root (see section 0.2) — developer guidelines
+- [x] 1.5 Create a `DEVELOPMENT.md` file at the repo root (see section 2) — developer reference and conventions
+- [x] 1.6 Create an `mcp/tools/` directory at the repo root for JSON tool definitions (see section 3)
+- [x] 1.7 Create a `.env.example` file documenting all required environment variables with placeholder values and descriptions:
   - Monarch credentials (email, password, MFA secret)
   - LLM API key and model identifier
   - Telegram bot token
@@ -65,33 +69,21 @@ This file is the system prompt for all LLM invocations in the running system. It
   - Whitelisted Telegram user IDs (comma-separated)
   - Database path
   - Daily LLM token ceiling (integer)
-- [ ] 1.8 Add `.env` and any session/token files to `.gitignore`
-- [ ] 1.9 Create a `package.json` (Node.js) with all dependencies pinned, including: better-sqlite3, node-cron, node-telegram-bot-api, langchain, @langchain/anthropic, TypeScript, and testing/linting tools
+- [x] 1.8 Add `.env` and any session/token files to `.gitignore`
+- [x] 1.9 Create a `package.json` (Node.js) with all dependencies pinned, including: better-sqlite3, node-cron, node-telegram-bot-api, langchain, @langchain/anthropic, TypeScript, and testing/linting tools
 
 ---
 
-### 2. AGENTS.md (Detailed Specification)
-
-This section provides the detailed specification for `AGENTS.md` created in Step 0.2. **This file is the system prompt for all LLM invocations at runtime.** It is loaded at startup and included in every langchain agent executor call. The file contains only LLM-facing instructions (no developer notes). It must include:
-
-- [ ] 2.1 Role statement — "You are a household financial assistant..."
-- [ ] 2.2 Available tools — brief description of each MCP tool (budget_variance, daily_spend_summary, net_worth_snapshot, recurring_transactions, weekly_category_totals, monthly_category_trends)
-- [ ] 2.3 Tool invocation rules — when to use each tool vs. when to answer ad hoc
-- [ ] 2.4 Response guidelines — always reference actual numbers, be direct and practical, check pause state before pushing
-- [ ] 2.5 Constraints — daily token ceiling (~30,000), pause behavior, data locality, no financial advice
-
----
-
-### 2.5 Development Guidelines (DEVELOPMENT.md)
+### 2. Development Guidelines (DEVELOPMENT.md)
 
 Create `DEVELOPMENT.md` at the repo root. This is a reference for developers implementing and extending the system. It must include:
 
-- [ ] 2.5.1 Directory structure — where code lives (src/, scripts/, specs/, mcp/)
-- [ ] 2.5.2 How to write analysis programs — contract, testing patterns, determinism requirement
-- [ ] 2.5.3 How to write MCP tools — binding analysis programs to tool definitions
-- [ ] 2.5.4 Security guidelines — no credentials in code, session file handling, whitelisted user IDs
-- [ ] 2.5.5 Testing conventions — Jest patterns, fixture data, integration test setup
-- [ ] 2.5.6 How to run the system — startup order, configuration, logging
+- [ ] 2.1 Directory structure — where code lives (src/, scripts/, specs/, mcp/)
+- [ ] 2.2 How to write analysis programs — contract, testing patterns, determinism requirement
+- [ ] 2.3 How to write MCP tools — binding analysis programs to tool definitions
+- [ ] 2.4 Security guidelines — no credentials in code, session file handling, whitelisted user IDs
+- [ ] 2.5 Testing conventions — Jest patterns, fixture data, integration test setup
+- [ ] 2.6 How to run the system — startup order, configuration, logging
 
 ---
 

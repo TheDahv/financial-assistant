@@ -1,0 +1,54 @@
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Node.js
+node_modules/
+npm-debug.log
+yarn-debug.log
+yarn-error.log
+package-lock.json
+yarn.lock
+
+# Build artifacts
+dist/
+build/
+*.js
+*.js.map
+*.d.ts
+
+# Test coverage
+coverage/
+.nyc_output/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Runtime
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+
+# Session files (Monarch Money credentials)
+~/.config/financial-assistant/
+.monarch-session.json
+monarch-session.json
+
+# Logs
+logs/
+*.log
+
+# Temporary files
+.tmp/
+tmp/
+
+# OS
+.DS_Store
+Thumbs.db

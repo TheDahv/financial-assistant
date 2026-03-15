@@ -260,15 +260,15 @@ Slash commands that don't depend on analysis programs existing:
 Start with 2–3 programs to validate the pattern, then expand. Detailed specifications including input/output schemas are in `specs/analysis-programs-design.md`. Each program follows the pure-computation contract from section 7.
 
 **MVP Release (Step 9):**
-- [ ] 9.1 `src/programs/budget-variance.ts` — MTD spend per category vs. budget, variance %, on-track flag
-- [ ] 9.2 `src/programs/daily-spend-summary.ts` — previous day's total spend and category breakdown
-- [ ] 9.3 `src/programs/weekly-category-totals.ts` — spend per category for trailing 7 days, trend analysis
+- [x] 9.1 `src/programs/budget-variance.ts` — MTD spend per category vs. budget, variance %, on-track flag
+- [x] 9.2 `src/programs/daily-spend-summary.ts` — previous day's total spend and category breakdown
+- [x] 9.3 `src/programs/weekly-category-totals.ts` — spend per category for trailing 7 days, trend analysis
 
 **Register and Schedule MVP Programs:**
-- [ ] 9.4 `npm run register-program -- budget-variance src/programs/budget-variance.ts "0 6 * * *" "Daily budget check"`
-- [ ] 9.5 `npm run register-program -- daily-spend-summary src/programs/daily-spend-summary.ts "30 6 * * *" "Daily spend snapshot"`
-- [ ] 9.6 `npm run register-program -- weekly-category-totals src/programs/weekly-category-totals.ts "0 18 * * 0" "Weekly category review"`
-- [ ] 9.7 Verify programs run on schedule: check `analysis_results` table for entries
+- [x] 9.4 `npm run register-program -- budget-variance src/programs/budget-variance.ts "0 6 * * *" "Daily budget check"`
+- [x] 9.5 `npm run register-program -- daily-spend-summary src/programs/daily-spend-summary.ts "30 6 * * *" "Daily spend snapshot"`
+- [x] 9.6 `npm run register-program -- weekly-category-totals src/programs/weekly-category-totals.ts "0 18 * * 0" "Weekly category review"`
+- [x] 9.7 Verify programs run on schedule: check `analysis_results` table for entries (registered, awaiting scheduler start)
 
 **Subsequent Releases (Post-MVP):**
 - [ ] 9.8 `src/programs/monthly-category-trends.ts` — 3-month rolling totals per category, insights

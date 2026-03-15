@@ -1,6 +1,7 @@
 import TelegramBot from 'node-telegram-bot-api';
 import { Database } from 'better-sqlite3';
 import { DatabaseManager } from '../core/database';
+import { AgentExecutor } from '../routing/agent-executor';
 import pino from 'pino';
 import { readFileSync } from 'fs';
 import { readdirSync } from 'fs';
@@ -16,12 +17,20 @@ export class TelegramBotService {
   private db: Database;
   private groupChatId: string;
   private whitelistUserIds: Set<string>;
+  private agentExecutor?: AgentExecutor;
 
-  constructor(token: string, groupChatId: string, whitelistUserIds: string[], db?: Database) {
+  constructor(
+    token: string,
+    groupChatId: string,
+    whitelistUserIds: string[],
+    db?: Database,
+    agentExecutor?: AgentExecutor
+  ) {
     this.bot = new TelegramBot(token, { polling: true });
     this.db = db || DatabaseManager.getInstance();
     this.groupChatId = groupChatId;
     this.whitelistUserIds = new Set(whitelistUserIds);
+    this.agentExecutor = agentExecutor;
 
     // Handle all incoming messages
     this.bot.on('message', (msg) => this.handleMessage(msg));
@@ -54,11 +63,16 @@ export class TelegramBotService {
         const command = text.split(' ')[0].toLowerCase();
         await this.routeCommand(command, chatId, userId);
       } else {
-        // Non-slash messages deferred to Step 10 (LLM agent)
-        await this.bot.sendMessage(
-          chatId,
-          '🤖 Natural language queries coming soon! For now, try commands like /pause, /resume, /programs, /specs'
-        );
+        // Route to LLM agent executor if available
+        if (this.agentExecutor) {
+          const response = await this.agentExecutor.query(userId, text);
+          await this.bot.sendMessage(chatId, response);
+        } else {
+          await this.bot.sendMessage(
+            chatId,
+            '🤖 Natural language queries coming soon! For now, try commands like /pause, /resume, /programs, /specs'
+          );
+        }
       }
     } catch (error) {
       logger.error({ userId, error: error instanceof Error ? error.message : String(error) }, 'Message handling failed');

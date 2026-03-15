@@ -3,6 +3,7 @@ import { DatabaseManager } from './core/database';
 import { MonarchClient } from './core/monarch-client';
 import { JobRunner } from './scheduler/job-runner';
 import { InterpretationAgent } from './interpretation/interpreter';
+import { AgentExecutor } from './routing/agent-executor';
 import { TelegramBotService } from './bot/telegram';
 import pino from 'pino';
 
@@ -52,26 +53,31 @@ async function main(): Promise<void> {
     logger.info('Initializing job runner...');
     const jobRunner = new JobRunner(monarch, interpreter, db);
 
-    // 5. Initialize Telegram bot
+    // 5. Initialize agent executor (for natural language queries)
+    logger.info('Initializing agent executor...');
+    const agentExecutor = new AgentExecutor(monarch, jobRunner, db);
+
+    // 6. Initialize Telegram bot
     logger.info('Initializing Telegram bot...');
     const whitelistUserIds = (process.env.TELEGRAM_WHITELIST_USER_IDS || '').split(',');
     const telegramBot = new TelegramBotService(
       process.env.TELEGRAM_BOT_TOKEN || '',
       process.env.TELEGRAM_GROUP_CHAT_ID || '',
       whitelistUserIds,
-      db
+      db,
+      agentExecutor
     );
 
-    // 6. Start job runner
+    // 7. Start job runner
     logger.info('Starting job runner...');
     await jobRunner.start();
 
-    // 7. Send startup notification
+    // 8. Send startup notification
     await telegramBot.sendStartupMessage();
 
     logger.info('✅ Financial Assistant started successfully');
 
-    // 8. Handle graceful shutdown
+    // 9. Handle graceful shutdown
     const shutdown = async (signal: string) => {
       logger.info({ signal }, 'Shutdown signal received');
       await telegramBot.sendShutdownMessage();

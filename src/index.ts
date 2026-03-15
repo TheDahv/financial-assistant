@@ -1,4 +1,7 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
+
+// Load .env from absolute path (works when run as service)
+dotenv.config({ path: '/Users/thedahv/Development/financial-assistant/.env' });
 import { DatabaseManager } from './core/database';
 import { MonarchClient } from './core/monarch-client';
 import { JobRunner } from './scheduler/job-runner';
@@ -22,7 +25,7 @@ async function main(): Promise<void> {
     'TELEGRAM_BOT_TOKEN',
     'TELEGRAM_GROUP_CHAT_ID',
     'TELEGRAM_WHITELIST_USER_IDS',
-    'ANTHROPIC_API_KEY',
+    'LLM_API_KEY',
   ];
 
   const optionalEnvWithDefaults = {

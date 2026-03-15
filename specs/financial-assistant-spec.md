@@ -216,42 +216,42 @@ The application owns a long-running scheduler (using node-cron or equivalent). S
 
 #### 8.1 Bot Registration and Setup
 
-- [ ] 8.1.1 Register a bot with Telegram BotFather and obtain a bot token
-- [ ] 8.1.2 Note both users' Telegram user IDs
-- [ ] 8.1.3 Create a shared Telegram group and add the bot to the group
-- [ ] 8.1.4 Store bot token, group chat ID, and whitelist in `.env`
+- [x] 8.1.1 Register a bot with Telegram BotFather and obtain a bot token
+- [x] 8.1.2 Note both users' Telegram user IDs
+- [x] 8.1.3 Create a shared Telegram group and add the bot to the group
+- [x] 8.1.4 Store bot token, group chat ID, and whitelist in `.env`
 
 #### 8.2 Message Listener and Whitelist
 
-- [ ] 8.2.1 Create `src/bot/telegram.ts` — message listener using `node-telegram-bot-api` (polling, not webhook)
-- [ ] 8.2.2 Check sender's Telegram user ID against whitelist (`TELEGRAM_WHITELIST_USER_IDS`) before processing
-- [ ] 8.2.3 Silently ignore messages from non-whitelisted users (no error response sent)
-- [ ] 8.2.4 Route slash commands to dedicated handlers; defer non-slash messages to Step 10
+- [x] 8.2.1 Create `src/bot/telegram.ts` — message listener using `node-telegram-bot-api` (polling, not webhook)
+- [x] 8.2.2 Check sender's Telegram user ID against whitelist (`TELEGRAM_WHITELIST_USER_IDS`) before processing
+- [x] 8.2.3 Silently ignore messages from non-whitelisted users (no error response sent)
+- [x] 8.2.4 Route slash commands to dedicated handlers; defer non-slash messages to Step 10
 
 #### 8.3 System Commands (MVP)
 
 Slash commands that don't depend on analysis programs existing:
 
-- [ ] 8.3.1 `/programs` → List all registered programs with last run time and status (from `program_registry`)
-- [ ] 8.3.2 `/specs` → List all specs in `specs/` awaiting approval (directory scan)
-- [ ] 8.3.3 `/pause` → Write `bot_state` key='paused', value='true' (disables scheduler and LLM)
-- [ ] 8.3.4 `/resume` → Clear pause state from `bot_state` table
-- [ ] 8.3.5 Log all commands to console/structured logs with user ID and timestamp
+- [x] 8.3.1 `/programs` → List all registered programs with last run time and status (from `program_registry`)
+- [x] 8.3.2 `/specs` → List all specs in `specs/` awaiting approval (directory scan)
+- [x] 8.3.3 `/pause` → Write `bot_state` key='paused', value='true' (disables scheduler and LLM)
+- [x] 8.3.4 `/resume` → Clear pause state from `bot_state` table
+- [x] 8.3.5 Log all commands to console/structured logs with user ID and timestamp
 
 #### 8.4 Pause State Management
 
-- [ ] 8.4.1 Pause state is stored in `bot_state` SQLite table as `key='paused', value='true'`
-- [ ] 8.4.2 JobRunner checks pause state before every program execution (already implemented in Step 7)
+- [x] 8.4.1 Pause state is stored in `bot_state` SQLite table as `key='paused', value='true'`
+- [x] 8.4.2 JobRunner checks pause state before every program execution (already implemented in Step 7)
 - [ ] 8.4.3 Agent executor checks pause state before every LLM call (implemented in Step 10)
-- [ ] 8.4.4 `/pause` sets state immediately; `/resume` clears it immediately
-- [ ] 8.4.5 Send Telegram confirmation: "Bot paused" / "Bot resumed"
+- [x] 8.4.4 `/pause` sets state immediately; `/resume` clears it immediately
+- [x] 8.4.5 Send Telegram confirmation: "Bot paused" / "Bot resumed"
 
 #### 8.5 Bootstrap and Startup
 
-- [ ] 8.5.1 Update `src/index.ts` to initialize Telegram bot on startup
-- [ ] 8.5.2 Send startup notification: "Financial Assistant v0.1 online" (to Telegram group)
-- [ ] 8.5.3 Graceful shutdown: send "Shutting down" message on SIGTERM/SIGINT, then exit
-- [ ] 8.5.4 Handle Telegram API errors gracefully; log but don't crash
+- [x] 8.5.1 Update `src/index.ts` to initialize Telegram bot on startup
+- [x] 8.5.2 Send startup notification: "Financial Assistant v0.1 online" (to Telegram group)
+- [x] 8.5.3 Graceful shutdown: send "Shutting down" message on SIGTERM/SIGINT, then exit
+- [x] 8.5.4 Handle Telegram API errors gracefully; log but don't crash
 
 ---
 

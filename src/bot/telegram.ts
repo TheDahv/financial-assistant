@@ -32,12 +32,19 @@ export class TelegramBotService {
     this.whitelistUserIds = new Set(whitelistUserIds);
     this.agentExecutor = agentExecutor;
 
+    logger.info('🤖 Telegram bot polling started');
+
     // Handle all incoming messages
     this.bot.on('message', (msg) => this.handleMessage(msg));
 
     // Handle polling errors gracefully
     this.bot.on('polling_error', (error) => {
       logger.error({ error: error.message }, 'Telegram polling error');
+    });
+
+    // Debug: log when polling starts
+    this.bot.on('polling_start', () => {
+      logger.info('📡 Telegram polling loop started');
     });
   }
 
@@ -49,13 +56,16 @@ export class TelegramBotService {
     const chatId = msg.chat.id;
     const text = msg.text || '';
 
+    // Log ALL messages received (debug)
+    logger.info({ userId, chatId, text: text.substring(0, 50) }, '📨 Message received (any user)');
+
     // Silently ignore non-whitelisted users
     if (!userId || !this.whitelistUserIds.has(userId)) {
-      logger.debug({ userId, chatId }, 'Message ignored (non-whitelisted user)');
+      logger.info({ userId, chatId, whitelist: Array.from(this.whitelistUserIds) }, '⚠️ Message ignored (non-whitelisted user)');
       return;
     }
 
-    logger.info({ userId, chatId, text: text.substring(0, 50) }, 'Message received');
+    logger.info({ userId, chatId, text: text.substring(0, 50) }, '✅ Message from whitelisted user');
 
     try {
       // Route slash commands

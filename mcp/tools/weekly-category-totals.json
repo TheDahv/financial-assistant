@@ -1,0 +1,10 @@
+{
+  "name": "weekly_category_totals",
+  "description": "Get spending per category for the trailing 7 days and compare against the prior week's trend",
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": []
+  },
+  "func": "src/programs/weekly-category-totals.ts"
+}

@@ -1,0 +1,10 @@
+{
+  "name": "daily_spend",
+  "description": "Get yesterday's spending snapshot and category breakdown. Use when asked: 'What did I spend yesterday?', 'Daily breakdown?', 'Yesterday's spending?'",
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": []
+  },
+  "func": "src/programs/daily-spend-summary.ts"
+}

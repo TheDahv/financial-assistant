@@ -1,0 +1,10 @@
+{
+  "name": "net_worth",
+  "description": "Get current account balances and changes since yesterday and the previous month",
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": []
+  },
+  "func": "src/programs/net-worth-snapshot.ts"
+}

@@ -8,6 +8,7 @@ You are an LLM assistant helping build and extend the household financial assist
 1. Read [SYSTEM.md](SYSTEM.md) to understand the bot's runtime behavior
 2. Read [DEVELOPMENT.md](DEVELOPMENT.md) for directory structure and coding conventions
 3. Read [specs/analysis-programs-design.md](specs/analysis-programs-design.md) to understand how analysis programs work
+4. Read [specs/financial-assistant-spec.md](specs/financial-assistant-spec.md) to understand the project plan, what is done, and what is next.
 
 **For specific tasks:**
 - Adding a new analysis program → [specs/analysis-programs-design.md](specs/analysis-programs-design.md) + [DEVELOPMENT.md](DEVELOPMENT.md)
@@ -15,6 +16,8 @@ You are an LLM assistant helping build and extend the household financial assist
 - Understanding LLM integration → [specs/architecture-design.md](specs/architecture-design.md)
 - Debugging the scheduler → [SYSTEM.md](SYSTEM.md) Push/Pull Mode sections
 - Adding MCP tools → `mcp/tools/` directory and [specs/analysis-programs-design.md](specs/analysis-programs-design.md)
+
+General development guideline: agents may spawn sub-agents, provided that they read this AGENTS.md file and update state on sub-tasks in the relevant specs/financial-assistant-spec.md section.
 
 ## Core Principles
 

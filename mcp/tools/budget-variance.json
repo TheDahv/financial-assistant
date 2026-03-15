@@ -1,0 +1,10 @@
+{
+  "name": "budget_variance",
+  "description": "Check monthly budget performance and see which spending categories are on track or over budget",
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": []
+  },
+  "func": "src/programs/budget-variance.ts"
+}

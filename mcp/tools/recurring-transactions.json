@@ -1,0 +1,10 @@
+{
+  "name": "recurring_transactions",
+  "description": "Identify subscriptions and recurring bills, flagging new or missing payments",
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": []
+  },
+  "func": "src/programs/recurring-transactions.ts"
+}

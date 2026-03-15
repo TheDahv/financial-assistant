@@ -78,12 +78,12 @@ This file is a reference guide for LLM assistants (like Claude Code) building th
 
 Create `DEVELOPMENT.md` at the repo root. This is a reference for developers implementing and extending the system. It must include:
 
-- [ ] 2.1 Directory structure — where code lives (src/, scripts/, specs/, mcp/)
-- [ ] 2.2 How to write analysis programs — contract, testing patterns, determinism requirement
-- [ ] 2.3 How to write MCP tools — binding analysis programs to tool definitions
-- [ ] 2.4 Security guidelines — no credentials in code, session file handling, whitelisted user IDs
-- [ ] 2.5 Testing conventions — Jest patterns, fixture data, integration test setup
-- [ ] 2.6 How to run the system — startup order, configuration, logging
+- [x] 2.1 Directory structure — where code lives (src/, scripts/, specs/, mcp/)
+- [x] 2.2 How to write analysis programs — contract, testing patterns, determinism requirement
+- [x] 2.3 How to write MCP tools — binding analysis programs to tool definitions
+- [x] 2.4 Security guidelines — no credentials in code, session file handling, whitelisted user IDs
+- [x] 2.5 Testing conventions — Jest patterns, fixture data, integration test setup
+- [x] 2.6 How to run the system — startup order, configuration, logging
 
 ---
 
@@ -93,12 +93,12 @@ The `mcp/tools/` directory contains JSON tool definitions for each analysis prog
 
 Tools to create — one per analysis program:
 
-- [ ] 3.1 `mcp/tools/budget-variance.json` — Check MTD budget performance, spending by category, whether on track
-- [ ] 3.2 `mcp/tools/daily-spend.json` — Get yesterday's spending snapshot and category breakdown
-- [ ] 3.3 `mcp/tools/weekly-category-totals.json` — Spending per category for the trailing 7 days, trend analysis
-- [ ] 3.4 `mcp/tools/monthly-category-trends.json` — 3-month rolling totals per category, insights on changes
-- [ ] 3.5 `mcp/tools/net-worth.json` — Current account balances and changes since yesterday/month
-- [ ] 3.6 `mcp/tools/recurring-transactions.json` — Identify subscriptions and recurring bills, flag new/missing
+- [x] 3.1 `mcp/tools/budget-variance.json` — Check MTD budget performance, spending by category, whether on track
+- [x] 3.2 `mcp/tools/daily-spend.json` — Get yesterday's spending snapshot and category breakdown
+- [x] 3.3 `mcp/tools/weekly-category-totals.json` — Spending per category for the trailing 7 days, trend analysis
+- [x] 3.4 `mcp/tools/monthly-category-trends.json` — 3-month rolling totals per category, insights on changes
+- [x] 3.5 `mcp/tools/net-worth.json` — Current account balances and changes since yesterday/month
+- [x] 3.6 `mcp/tools/recurring-transactions.json` — Identify subscriptions and recurring bills, flag new/missing
 - [ ] 3.7 Load tool definitions at startup and pass to langchain agent executor
 - [ ] 3.8 Each tool definition includes a `func` property (or langchain tool binding) that wraps the corresponding analysis program. **Example:**
   ```json
@@ -116,13 +116,14 @@ Tools to create — one per analysis program:
 
 ---
 
-### 4. Monarch Money MCP Server
+### 4. Monarch Money Integration
 
-- [ ] 4.1 Install `keithah/monarch-money-mcp-enhanced` on the host machine
-- [ ] 4.2 Configure authentication using Monarch email, password, and MFA secret from `.env`
-- [ ] 4.3 Verify session persistence — confirm sessions are saved and reused across restarts to avoid repeated MFA challenges
-- [ ] 4.4 Write `scripts/verify-monarch.ts` — calls a simple Monarch MCP tool (e.g., getAccounts) and prints results; used to confirm MCP server health before running anything else
-- [ ] 4.5 Document all available MCP tools and the Monarch data model (how transactions reference categories, how budgets are keyed, how accounts are identified) before proceeding to schema design in section 5
+- [x] 4.1 Install `monarchmoney` TypeScript library
+- [x] 4.2 Implement `src/core/monarch-client.ts` — a wrapper for the `monarchmoney` library
+- [x] 4.3 Configure authentication using Monarch email, password, and MFA secret from `.env`
+- [x] 4.4 Implement session persistence — ensure sessions are saved and reused across restarts to avoid repeated MFA challenges (using `MONARCH_SESSION_PATH`)
+- [x] 4.5 Write `scripts/verify-monarch.ts` — calls simple Monarch methods (e.g., getAccounts) and prints results; used to confirm connection health
+- [x] 4.6 Document the Monarch data model (how transactions reference categories, how budgets are keyed, how accounts are identified) before proceeding to schema design in section 5
 
 ---
 

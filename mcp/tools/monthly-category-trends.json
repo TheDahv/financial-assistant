@@ -1,0 +1,10 @@
+{
+  "name": "monthly_category_trends",
+  "description": "Analyze 3-month rolling totals per category to identify insights on spending changes and trends",
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": []
+  },
+  "func": "src/programs/monthly-category-trends.ts"
+}

@@ -15,9 +15,9 @@
     "verify-db": "node dist/scripts/verify-db.js",
     "db": "node dist/scripts/db-cli.js",
     "healthcheck": "node dist/scripts/healthcheck.js",
-    "register-program": "node dist/bin/register-program.js",
-    "list-programs": "node dist/bin/list-programs.js",
-    "run-program": "node dist/bin/run-program.js",
+    "register-program": "node dist/scripts/register-program.js",
+    "list-programs": "node dist/scripts/list-programs.js",
+    "run-program": "node dist/scripts/run-program.js",
     "reset-db": "rm -f $DATABASE_PATH && npm run build && npm run verify-db",
     "lint": "eslint src --ext .ts",
     "format": "prettier --write 'src/**/*.ts'"

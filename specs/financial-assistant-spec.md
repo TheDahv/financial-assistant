@@ -153,31 +153,31 @@ Analysis programs are pure computation: they query the database, compute a metri
 
 The application owns a long-running scheduler (using node-cron or equivalent). Scheduling is not delegated to any LLM platform — LLM products do not universally support job management, and owning the scheduler keeps the system portable and behavior predictable across model or provider changes. See `specs/architecture-design.md` for detailed job runner design.
 
-- [ ] 7.1 Implement the program interface (TypeScript):
+- [x] 7.1 Implement the program interface (TypeScript):
   - Each program is a module with an `async function run(db: Database, monarchClient: MonarchClient): Promise<AnalysisResult>`
   - Programs read from the database and Monarch, return structured JSON result
   - The runner stores results to `analysis_results` table as JSON
   - Programs must not call the LLM, make network requests, or produce narrative text
   - Programs must handle errors gracefully; runner logs execution and status
-- [ ] 7.2 Build the job runner (`src/scheduler/job-runner.ts`):
-  - [ ] 7.2.1 On startup: connect to database, load program registry, build in-memory cron schedule
-  - [ ] 7.2.2 Detect and recover from missed runs (if service was down)
-  - [ ] 7.2.3 Execute programs on cron ticks; check pause state before each run
-  - [ ] 7.2.4 Store result JSON to `analysis_results` with success/error flags
-  - [ ] 7.2.5 Update `last_run_at`, `last_status`, `last_error` in registry
-  - [ ] 7.2.6 Trigger interpretation agent on success; skip on program failure
-  - [ ] 7.2.7 Log all executions with timestamps and durations
-- [ ] 7.3 Build the interpretation agent (`src/interpretation/interpreter.ts`):
-  - [ ] 7.3.1 Receives program result from job runner
-  - [ ] 7.3.2 Loads AGENTS.md (the system prompt for LLM)
-  - [ ] 7.3.3 Checks daily token ceiling before invoking LLM
-  - [ ] 7.3.4 Invokes LLM atomically with system_prompt=AGENTS.md to produce brief narrative (3–6 lines)
-  - [ ] 7.3.5 Stores narrative back to `analysis_results.narrative`
-  - [ ] 7.3.6 Records tokens consumed and timestamp
-  - [ ] 7.3.7 Continues gracefully if LLM call fails; stores error instead of crashing
-- [ ] 7.4 Write CLI command to register a program: `scripts/register-program.ts` — takes script path, cron expression, program name, description
-- [ ] 7.5 Write CLI command to list programs: `scripts/list-programs.ts` — shows all registered programs with last run status
-- [ ] 7.6 Write CLI command to manually trigger a program: `scripts/run-program.ts <name>` — for development and testing
+- [x] 7.2 Build the job runner (`src/scheduler/job-runner.ts`):
+  - [x] 7.2.1 On startup: connect to database, load program registry, build in-memory cron schedule
+  - [x] 7.2.2 Detect and recover from missed runs (if service was down)
+  - [x] 7.2.3 Execute programs on cron ticks; check pause state before each run
+  - [x] 7.2.4 Store result JSON to `analysis_results` with success/error flags
+  - [x] 7.2.5 Update `last_run_at`, `last_status`, `last_error` in registry
+  - [x] 7.2.6 Trigger interpretation agent on success; skip on program failure
+  - [x] 7.2.7 Log all executions with timestamps and durations
+- [x] 7.3 Build the interpretation agent (`src/interpretation/interpreter.ts`):
+  - [x] 7.3.1 Receives program result from job runner
+  - [x] 7.3.2 Loads AGENTS.md (the system prompt for LLM)
+  - [x] 7.3.3 Checks daily token ceiling before invoking LLM
+  - [x] 7.3.4 Invokes LLM atomically with system_prompt=AGENTS.md to produce brief narrative (3–6 lines)
+  - [x] 7.3.5 Stores narrative back to `analysis_results.narrative`
+  - [x] 7.3.6 Records tokens consumed and timestamp
+  - [x] 7.3.7 Continues gracefully if LLM call fails; stores error instead of crashing
+- [x] 7.4 Write CLI command to register a program: `scripts/register-program.ts` — takes script path, cron expression, program name, description
+- [x] 7.5 Write CLI command to list programs: `scripts/list-programs.ts` — shows all registered programs with last run status
+- [x] 7.6 Write CLI command to manually trigger a program: `scripts/run-program.ts <name>` — for development and testing
 
 ---
 

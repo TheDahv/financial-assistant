@@ -2,6 +2,7 @@ import { Database } from 'better-sqlite3';
 import { MonarchClient } from '../core/monarch-client';
 import { ProgramResult } from '../types/programs';
 import { MonarchBudget, DBTransactionAggregate } from '../types/monarch';
+import { round, calculateVariance } from './helpers';
 
 interface CategoryTrend {
   name: string;
@@ -67,7 +68,7 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
         if (!categoryMonthMap.has(cat)) {
           categoryMonthMap.set(cat, [0, 0, 0]);
         }
-        categoryMonthMap.get(cat)![i] = Math.round(row.total * 100) / 100;
+        categoryMonthMap.get(cat)![i] = round(row.total);
       }
     }
 
@@ -85,12 +86,12 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
       // Calculate month-over-month changes
       const momChange: number[] = [];
       for (let i = 1; i < totals.length; i++) {
-        momChange.push(Math.round((totals[i] - totals[i-1]) * 100) / 100);
+        momChange.push(round(totals[i] - totals[i-1]));
       }
 
       // Calculate trend and percentage
       const totalChange = totals[2] - totals[0];
-      const momPercentage = totals[0] !== 0 ? Math.round((totalChange / Math.abs(totals[0])) * 10000) / 100 : 0;
+      const momPercentage = calculateVariance(totals[2], totals[0]);
       
       let trend: 'increasing' | 'decreasing' | 'stable' = 'stable';
       if (momPercentage > 10) trend = 'increasing';

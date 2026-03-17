@@ -2,6 +2,7 @@ import { Database } from 'better-sqlite3';
 import { MonarchClient } from '../core/monarch-client';
 import { ProgramResult } from '../types/programs';
 import { DBTransaction, DBTransactionAggregate } from '../types/monarch';
+import { round, getDaysAgo } from './helpers';
 
 interface CategorySpend {
   name: string;
@@ -33,9 +34,7 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
 
   try {
     // Calculate yesterday's date
-    const today = new Date();
-    const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1000);
-    const dateStr = yesterday.toISOString().split('T')[0];
+    const dateStr = getDaysAgo(1);
 
     // Query yesterday's transactions
     const transactions = db
@@ -74,11 +73,11 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
 
     for (const tx of transactions) {
       const category = tx.category || 'Uncategorized';
-      const amount = Math.round(tx.amount * 100) / 100;
+      const amount = round(tx.amount);
 
       const current = categoryMap.get(category) || { spent: 0, count: 0 };
       categoryMap.set(category, {
-        spent: Math.round((current.spent + amount) * 100) / 100,
+        spent: round(current.spent + amount),
         count: current.count + 1,
       });
 
@@ -89,7 +88,7 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
     const byCategory: CategorySpend[] = Array.from(categoryMap)
       .map(([name, data]) => ({
         name,
-        spent: Math.round(data.spent * 100) / 100,
+        spent: round(data.spent),
         count: data.count,
       }))
       .sort((a, b) => b.spent - a.spent);
@@ -99,13 +98,13 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
     const topTransaction = topTx
       ? {
           merchant: topTx.merchant || 'Unknown',
-          amount: Math.round(topTx.amount * 100) / 100,
+          amount: round(topTx.amount),
           category: topTx.category || 'Uncategorized',
         }
       : null;
 
     // Calculate daily average (past 30 days)
-    const thirtyDaysAgo = new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+    const thirtyDaysAgo = getDaysAgo(30);
     const last30Days = db
       .prepare(`SELECT SUM(amount) as total, COUNT(*) as count FROM transactions WHERE date >= ?`)
       .get(thirtyDaysAgo) as { total: number; count: number } | undefined;
@@ -113,7 +112,7 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
 
     // Flag if any transaction is unusually large (>2x daily average)
     const hasLargeTransaction =
-      dailyAverage > 0 && transactions.some((tx) => Math.round(tx.amount * 100) / 100 > dailyAverage * 2);
+      dailyAverage > 0 && transactions.some((tx) => round(tx.amount) > dailyAverage * 2);
 
     // Flag if unusual category (not in top 5 most common categories)
     const topCategories = new Set(byCategory.slice(0, 5).map((c) => c.name.toLowerCase()));
@@ -121,7 +120,7 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
 
     const output: DailySpendSummaryOutput = {
       date: dateStr,
-      totalSpent: Math.round(totalSpent * 100) / 100,
+      totalSpent: round(totalSpent),
       transactionCount: transactions.length,
       byCategory,
       topTransaction,

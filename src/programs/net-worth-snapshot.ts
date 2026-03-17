@@ -2,6 +2,7 @@ import { Database } from 'better-sqlite3';
 import { MonarchClient } from '../core/monarch-client';
 import { ProgramResult } from '../types/programs';
 import { MonarchAccount } from '../types/monarch';
+import { round, getPreviousAnalysisResult } from './helpers';
 
 interface AccountSnapshot {
   name: string;
@@ -60,7 +61,7 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
 
     for (const acc of monarchAccounts) {
       const type = acc.type.name.toLowerCase();
-      const balance = Math.round(acc.currentBalance * 100) / 100;
+      const balance = round(acc.currentBalance);
 
       accounts.push({
         name: acc.displayName,
@@ -74,48 +75,26 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
         liquidAssets += balance;
       }
 
-      byType[type] = Math.round(((byType[type] || 0) + balance) * 100) / 100;
+      byType[type] = round((byType[type] || 0) + balance);
     }
 
     // 3. Calculate changes from historical results in analysis_results
-    // We look for previous net-worth-snapshot runs
-    const getPreviousRun = (daysAgo: number) => {
-      const date = new Date();
-      date.setDate(date.getDate() - daysAgo);
-      const dateStr = date.toISOString().split('T')[0];
-
-      return db
-        .prepare(
-          `SELECT data FROM analysis_results 
-           WHERE program_name = 'net-worth-snapshot' 
-           AND ran_at LIKE ? 
-           ORDER BY ran_at DESC LIMIT 1`
-        )
-        .get(dateStr + '%') as { data: string } | undefined;
-    };
-
-    const yesterdayRun = getPreviousRun(1);
-    const lastMonthRun = getPreviousRun(30);
+    const yesterdayData = getPreviousAnalysisResult(db, 'net-worth-snapshot', 1);
+    const lastMonthData = getPreviousAnalysisResult(db, 'net-worth-snapshot', 30);
 
     let sinceYesterday = null;
     let sinceLastMonth = null;
     let percentChangeMonth = null;
 
-    if (yesterdayRun) {
-      const yesterdayData = JSON.parse(yesterdayRun.data);
-      if (yesterdayData.summary?.totalAssets !== undefined) {
-        sinceYesterday = Math.round((totalAssets - yesterdayData.summary.totalAssets) * 100) / 100;
-      }
+    if (yesterdayData?.summary?.totalAssets !== undefined) {
+      sinceYesterday = round(totalAssets - yesterdayData.summary.totalAssets);
     }
 
-    if (lastMonthRun) {
-      const lastMonthData = JSON.parse(lastMonthRun.data);
-      if (lastMonthData.summary?.totalAssets !== undefined) {
-        const lastMonthTotal = lastMonthData.summary.totalAssets;
-        sinceLastMonth = Math.round((totalAssets - lastMonthTotal) * 100) / 100;
-        if (lastMonthTotal !== 0) {
-          percentChangeMonth = Math.round((sinceLastMonth / Math.abs(lastMonthTotal)) * 10000) / 100;
-        }
+    if (lastMonthData?.summary?.totalAssets !== undefined) {
+      const lastMonthTotal = lastMonthData.summary.totalAssets;
+      sinceLastMonth = round(totalAssets - lastMonthTotal);
+      if (lastMonthTotal !== 0) {
+        percentChangeMonth = Math.round((sinceLastMonth / Math.abs(lastMonthTotal)) * 10000) / 100;
       }
     }
 
@@ -123,8 +102,8 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
       timestamp,
       accounts: accounts.sort((a, b) => b.balance - a.balance),
       summary: {
-        totalAssets: Math.round(totalAssets * 100) / 100,
-        liquidAssets: Math.round(liquidAssets * 100) / 100,
+        totalAssets: round(totalAssets),
+        liquidAssets: round(liquidAssets),
         byType,
       },
       change: {

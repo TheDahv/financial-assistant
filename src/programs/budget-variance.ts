@@ -2,6 +2,7 @@ import { Database } from 'better-sqlite3';
 import { MonarchClient } from '../core/monarch-client';
 import { ProgramResult } from '../types/programs';
 import { MonarchBudget, DBTransactionAggregate } from '../types/monarch';
+import { round, formatDate, getMonthStart, calculateVariance } from './helpers';
 
 interface CategoryBudgetVariance {
   name: string;
@@ -37,10 +38,9 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
     // Get today's date and month boundaries
     const today = new Date();
     const month = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0');
-    const asOf = today.toISOString().split('T')[0];
+    const asOf = formatDate(today);
 
     // Calculate days into month
-    const firstDayOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
     const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
     const daysIntoMonth = today.getDate();
 
@@ -55,7 +55,7 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
     }
 
     // Query MTD transactions from database
-    const monthStart = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-01`;
+    const monthStart = getMonthStart();
     const mtdTransactions = db
       .prepare(
         `SELECT category, SUM(amount) as total, COUNT(*) as count
@@ -74,13 +74,13 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
     for (const tx of mtdTransactions) {
       const categoryName = tx.category || 'Uncategorized';
       const categoryLower = categoryName.toLowerCase();
-      const spent = Math.round(tx.total * 100) / 100; // Round to cents
+      const spent = round(tx.total);
 
       const budget = budgetMap.get(categoryLower) || 0;
       const remaining = budget - spent;
-      const variance = budget > 0 ? Math.round(((spent - budget) / budget) * 1000) / 10 : 0; // percentage
+      const variance = calculateVariance(spent, budget);
       const paceToLimit = budget > 0 ? spent / (budget * (daysIntoMonth / daysInMonth)) : 0;
-      const onTrack = paceToLimit <= 1.0; // On track if pace is <= 1.0
+      const onTrack = paceToLimit <= 1.0;
 
       categoryMap.set(categoryName, {
         name: categoryName,
@@ -88,7 +88,7 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
         spent,
         remaining,
         variance,
-        paceToLimit: Math.round(paceToLimit * 100) / 100,
+        paceToLimit: round(paceToLimit),
         onTrack,
       });
 
@@ -136,9 +136,9 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
       daysIntoMonth,
       categories,
       summary: {
-        totalBudget: Math.round(totalBudget * 100) / 100,
-        totalSpent: Math.round(totalSpent * 100) / 100,
-        totalRemaining: Math.round(totalRemaining * 100) / 100,
+        totalBudget: round(totalBudget),
+        totalSpent: round(totalSpent),
+        totalRemaining: round(totalRemaining),
         categoriesOnTrack,
         categoriesOverBudget,
       },

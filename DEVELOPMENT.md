@@ -19,6 +19,7 @@ src/
 │
 ├── programs/                # Analysis programs (pure computation)
 │   ├── __tests__/           # Unit tests for programs
+│   ├── helpers.ts           # Common utility functions for analysis
 │   ├── budget-variance.ts
 │   ├── daily-spend-summary.ts
 │   ├── weekly-category-totals.ts
@@ -90,7 +91,31 @@ interface AnalysisResult {
 - **Pure computation:** No side effects, no LLM calls, no external API calls (except reading from database and Monarch)
 - **Deterministic:** Same input → same output. No randomness, no timestamps in calculations.
 - **Error handling:** Return `{ success: false, error: "message" }` instead of throwing. Let the caller decide what to do.
+- **Use Helpers:** Use `src/programs/helpers.ts` for common tasks like rounding, date formatting, and fetching previous results to ensure consistency across programs.
 - **Performance:** Programs run on a schedule; keep execution time under 30 seconds.
+
+### Common Program Utilities (src/programs/helpers.ts)
+
+To ensure consistency across analysis programs, always use the following helper functions:
+
+- `round(value: number)`: Rounds a number to 2 decimal places (cents). Use for all currency values.
+- `formatDate(date: Date)`: Returns a `YYYY-MM-DD` string.
+- `getDaysAgo(days: number)`: Returns a `YYYY-MM-DD` string for N days ago.
+- `getMonthStart()`: Returns a `YYYY-MM-DD` string for the 1st of the current month.
+- `calculateVariance(actual, target)`: Calculates percentage change/variance.
+- `getPreviousAnalysisResult(db, programName, daysAgo?)`: Safely fetches and parses the most recent JSON data from a previous program run.
+
+#### Example: Using Helpers in a Program
+
+```typescript
+import { round, getDaysAgo, getPreviousAnalysisResult } from './helpers';
+
+// Calculate change since yesterday
+const prevData = getPreviousAnalysisResult(db, 'net-worth-snapshot', 1);
+if (prevData) {
+  const change = round(currentTotal - prevData.summary.totalAssets);
+}
+```
 
 ### Example Program
 

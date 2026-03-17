@@ -2,6 +2,7 @@ import { Database } from 'better-sqlite3';
 import { MonarchClient } from '../core/monarch-client';
 import { ProgramResult } from '../types/programs';
 import { DBTransactionAggregate } from '../types/monarch';
+import { round, formatDate, getDaysAgo, calculateVariance } from './helpers';
 
 interface CategoryTotals {
   name: string;
@@ -34,14 +35,14 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
 
   try {
     const today = new Date();
-    const endDate = today.toISOString().split('T')[0];
+    const endDate = formatDate(today);
 
     // Get start date (7 days ago)
-    const startDate = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+    const startDate = getDaysAgo(7);
 
     // Get previous week start/end (same day of week, week before)
-    const prevStartDate = new Date(today.getTime() - 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-    const prevEndDate = new Date(today.getTime() - 8 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+    const prevStartDate = getDaysAgo(14);
+    const prevEndDate = getDaysAgo(8);
 
     // Query current week transactions
     const currentWeek = db
@@ -63,8 +64,7 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
     const previousWeekTotal = prevWeek && prevWeek.total ? prevWeek.total : 0;
 
     // Calculate week-over-week change
-    const weekOverWeek =
-      previousWeekTotal > 0 ? Math.round(((currentWeekTotal - previousWeekTotal) / previousWeekTotal) * 1000) / 10 : 0;
+    const weekOverWeek = calculateVariance(currentWeekTotal, previousWeekTotal);
 
     // Determine trend direction
     let trendDirection: 'up' | 'down' | 'stable' = 'stable';
@@ -73,16 +73,11 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
 
     // Build category breakdown
     const byCategory: CategoryTotals[] = currentWeek.map((row) => {
-      const spent = Math.round(row.total * 100) / 100;
-      const dailyAverage = Math.round((spent / 7) * 100) / 100;
+      const spent = round(row.total);
+      const dailyAverage = round(spent / 7);
 
-      // Estimate trend by comparing first 3 days vs last 4 days
-      let trend: 'up' | 'down' | 'stable' = 'stable';
-      if (row.count > 2) {
-        // Very rough estimation based on count distribution
-        // This would be more accurate with actual daily breakdown
-        trend = 'stable';
-      }
+      // Estimate trend (simplified)
+      const trend: 'up' | 'down' | 'stable' = 'stable';
 
       return {
         name: row.category || 'Uncategorized',
@@ -100,9 +95,9 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
         days: 7,
       },
       byCategory,
-      totalSpent: Math.round(currentWeekTotal * 100) / 100,
+      totalSpent: round(currentWeekTotal),
       comparison: {
-        previousWeek: Math.round(previousWeekTotal * 100) / 100,
+        previousWeek: round(previousWeekTotal),
         weekOverWeek,
         trendDirection,
       },

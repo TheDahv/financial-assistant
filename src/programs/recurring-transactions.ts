@@ -2,6 +2,7 @@ import { Database } from 'better-sqlite3';
 import { MonarchClient } from '../core/monarch-client';
 import { ProgramResult } from '../types/programs';
 import { DBTransaction } from '../types/monarch';
+import { round, getPreviousAnalysisResult } from './helpers';
 
 interface RecurringTransaction {
   id: string;
@@ -130,17 +131,12 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
     }
 
     // 4. Find new and missing recurring from analysis_results history
-    const previousRun = db.prepare(`
-      SELECT data FROM analysis_results 
-      WHERE program_name = 'recurring-transactions' 
-      ORDER BY ran_at DESC LIMIT 1
-    `).get() as { data: string } | undefined;
+    const prevData = getPreviousAnalysisResult(db, 'recurring-transactions') as RecurringTransactionsOutput | null;
 
     const newRecurring: RecurringTransaction[] = [];
     const missingRecurring: RecurringTransaction[] = [];
 
-    if (previousRun) {
-      const prevData = JSON.parse(previousRun.data) as RecurringTransactionsOutput;
+    if (prevData) {
       const prevIds = new Set(prevData.recurring.map(r => r.id));
       
       for (const r of recurring) {
@@ -188,7 +184,7 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
         missingRecurring
       },
       summary: {
-        totalRecurringMonthly: Math.round(totalMonthly * 100) / 100,
+        totalRecurringMonthly: round(totalMonthly),
         countActive: recurring.filter(r => r.status === 'active').length,
         countDaily,
         countWeekly,

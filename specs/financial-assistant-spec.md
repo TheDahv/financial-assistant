@@ -271,9 +271,9 @@ Start with 2–3 programs to validate the pattern, then expand. Detailed specifi
 - [x] 9.7 Verify programs run on schedule: check `analysis_results` table for entries (registered, awaiting scheduler start)
 
 **Subsequent Releases (Post-MVP):**
-- [ ] 9.8 `src/programs/monthly-category-trends.ts` — 3-month rolling totals per category, insights
-- [ ] 9.9 `src/programs/net-worth-snapshot.ts` — current account balances, changes since yesterday/month
-- [ ] 9.10 `src/programs/recurring-transactions.ts` — identify recurring charges (daily/weekly/monthly), flag new/missing
+- [x] 9.8 `src/programs/monthly-category-trends.ts` — 3-month rolling totals per category, insights
+- [x] 9.9 `src/programs/net-worth-snapshot.ts` — current account balances, changes since yesterday/month
+- [x] 9.10 `src/programs/recurring-transactions.ts` — identify recurring charges (daily/weekly/monthly), flag new/missing
 
 ---
 

@@ -3,6 +3,7 @@ import { MonarchClient } from '../core/monarch-client';
 import { DatabaseManager } from '../core/database';
 import { InterpretationAgent } from '../interpretation/interpreter';
 import { TelegramBotService } from '../bot/telegram';
+import { SyncService } from '../core/sync';
 import { RegistryEntry, AnalysisProgram } from '../types/programs';
 import { resolve } from 'path';
 import { randomUUID } from 'crypto';
@@ -84,6 +85,22 @@ export class JobRunner {
    */
   async start(): Promise<void> {
     logger.info('JobRunner starting...');
+
+    // Sync fresh data from Monarch before running any analysis programs
+    try {
+      logger.info('Syncing Monarch data...');
+      const syncService = new SyncService(this.monarch, this.db);
+      const stats = await syncService.performSync();
+      logger.info(
+        { accounts: stats.accountsProcessed, added: stats.transactionsAdded, pruned: stats.transactionsPruned },
+        'Data sync completed'
+      );
+    } catch (err) {
+      logger.error(
+        { error: err instanceof Error ? err.message : String(err) },
+        'Sync failed (continuing with existing data)'
+      );
+    }
 
     const entries = this.db
       .prepare('SELECT * FROM program_registry WHERE enabled = 1')

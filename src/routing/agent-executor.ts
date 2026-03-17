@@ -5,17 +5,12 @@ import { JobRunner } from '../scheduler/job-runner';
 import { readFileSync, readdirSync } from 'fs';
 import { resolve, join } from 'path';
 import { ChatAnthropic } from '@langchain/anthropic';
-import { SystemMessage, HumanMessage, AIMessage, BaseMessage } from '@langchain/core/messages';
+import { SystemMessage, HumanMessage, AIMessage, BaseMessage, ToolMessage } from '@langchain/core/messages';
+import { StructuredTool } from '@langchain/core/tools';
+import { createToolWrapper, MCPToolDefinition } from './tool-wrapper';
 import pino from 'pino';
 
 const logger = pino();
-
-interface MCPToolDefinition {
-  name: string;
-  description: string;
-  inputSchema: Record<string, any>;
-  func?: string;
-}
 
 /**
  * AgentExecutor: Routes natural language queries through an LLM agent with MCP tools.
@@ -27,8 +22,9 @@ export class AgentExecutor {
   private jobRunner: JobRunner;
   private model: ChatAnthropic;
   private systemPrompt: string;
-  private tools: Map<string, MCPToolDefinition> = new Map();
-  private conversationHistories: Map<string, Array<HumanMessage | AIMessage>> = new Map();
+  private toolDefinitions: Map<string, MCPToolDefinition> = new Map();
+  private tools: StructuredTool[] = [];
+  private conversationHistories: Map<string, Array<BaseMessage>> = new Map();
   private readonly MAX_HISTORY = 20;
 
   constructor(monarch: MonarchClient, jobRunner: JobRunner, db?: Database) {
@@ -38,8 +34,8 @@ export class AgentExecutor {
 
     // Initialize LLM model with proper configuration for Claude Sonnet 4.6
     this.model = new ChatAnthropic({
-      model: process.env.LLM_MODEL || 'claude-sonnet-4-6',
-      temperature: 0, // Claude's default; required parameter
+      model: process.env.LLM_MODEL || 'claude-3-5-sonnet-20241022',
+      temperature: 0,
       apiKey: process.env.LLM_API_KEY,
       maxTokens: 1024,
       maxRetries: 2,
@@ -48,32 +44,42 @@ export class AgentExecutor {
     // Load system prompt from AGENTS.md
     this.systemPrompt = readFileSync(resolve('AGENTS.md'), 'utf-8');
 
-    // Load tool definitions
+    // Load tool definitions and create wrappers
     this.loadTools();
 
-    logger.info({ toolCount: this.tools.size }, 'AgentExecutor initialized');
+    logger.info({ toolCount: this.tools.length }, 'AgentExecutor initialized');
   }
 
   /**
-   * Load MCP tool definitions from mcp/tools/*.json
+   * Load MCP tool definitions from mcp/tools/*.json and bind them to the model
    */
   private loadTools(): void {
     const toolsDir = join(process.cwd(), 'mcp', 'tools');
     const files = readdirSync(toolsDir).filter((f) => f.endsWith('.json'));
 
+    const loadedTools: StructuredTool[] = [];
+
     for (const file of files) {
       try {
         const toolDef: MCPToolDefinition = JSON.parse(readFileSync(join(toolsDir, file), 'utf-8'));
-        this.tools.set(toolDef.name, toolDef);
-        logger.debug({ tool: toolDef.name }, 'Tool loaded');
+        this.toolDefinitions.set(toolDef.name, toolDef);
+        
+        // Wrap the tool definition into a LangChain StructuredTool
+        const tool = createToolWrapper(toolDef, this.db, this.monarch);
+        loadedTools.push(tool);
+        
+        logger.debug({ tool: toolDef.name }, 'Tool loaded and wrapped');
       } catch (error) {
         logger.warn({ file, error: error instanceof Error ? error.message : String(error) }, 'Failed to load tool');
       }
     }
+
+    this.tools = loadedTools;
   }
 
   /**
    * Process a natural language query from a user.
+   * Implements a simple tool-calling loop and respects token ceiling.
    */
   async query(userId: string, message: string): Promise<string> {
     try {
@@ -85,6 +91,21 @@ export class AgentExecutor {
       if (paused?.value === 'true') {
         logger.info({ userId }, 'Query rejected (bot paused)');
         return '⏸️ Bot is paused. Use /resume to resume.';
+      }
+
+      // Check token ceiling
+      const today = new Date().toISOString().split('T')[0];
+      const ceiling = parseInt(process.env.LLM_TOKEN_CEILING || '30000');
+
+      const dailyUsage = this.db
+        .prepare('SELECT tokens_used FROM daily_token_usage WHERE date = ?')
+        .get(today) as { tokens_used: number } | undefined;
+
+      const tokensUsed = dailyUsage?.tokens_used || 0;
+
+      if (tokensUsed >= ceiling) {
+        logger.warn({ userId, tokensUsed, ceiling }, 'Token ceiling reached');
+        return '⚠️ Daily LLM budget reached. I will be able to answer more questions tomorrow.';
       }
 
       // Log the question
@@ -107,33 +128,96 @@ export class AgentExecutor {
 
         history = dbHistory
           .reverse()
-          .map((row) => (row.role === 'user' ? new HumanMessage(row.message) : new AIMessage(row.message)));
+          .map((row) => {
+            if (row.role === 'user') return new HumanMessage(row.message);
+            if (row.role === 'assistant') return new AIMessage(row.message);
+            return new SystemMessage(row.message);
+          });
       }
 
       // Add user message to history
       history.push(new HumanMessage(message));
 
+      // Invoke LLM with tools
+      const messages = [new SystemMessage(this.systemPrompt), ...history];
+      
+      logger.info({ userId, messageCount: history.length }, 'Querying agent');
+      
+      // Handle the tool-calling loop (max 3 iterations for safety)
+      let currentMessages = [...messages];
+      let finalResponse = '';
+      let iterations = 0;
+      let totalTokensInQuery = 0;
+      const MAX_ITERATIONS = 3;
+
+      while (iterations < MAX_ITERATIONS) {
+        iterations++;
+        
+        const modelWithTools = this.model.bindTools(this.tools);
+        const response = await modelWithTools.invoke(currentMessages);
+        
+        const aiMessage = response as AIMessage;
+        currentMessages.push(aiMessage);
+
+        // Track tokens
+        const tokenCount =
+          (response.response_metadata as any)?.token_usage?.total_tokens ||
+          (response.response_metadata as any)?.usage?.total_tokens ||
+          0;
+        totalTokensInQuery += tokenCount;
+        
+        // Check for tool calls
+        if (aiMessage.tool_calls && aiMessage.tool_calls.length > 0) {
+          logger.info({ toolCalls: aiMessage.tool_calls.map(tc => tc.name) }, 'Executing tool calls');
+          
+          for (const toolCall of aiMessage.tool_calls) {
+            const tool = this.tools.find(t => t.name === toolCall.name);
+            let toolOutput: string;
+            
+            if (tool) {
+              toolOutput = await tool.call(toolCall.args);
+            } else {
+              toolOutput = `Error: Tool ${toolCall.name} not found.`;
+            }
+            
+            currentMessages.push(new ToolMessage({
+              tool_call_id: toolCall.id || '',
+              content: toolOutput
+            }));
+          }
+          // Continue loop to let LLM see tool results
+          continue;
+        }
+        
+        // No tool calls, we have the final answer
+        finalResponse = aiMessage.content.toString();
+        break;
+      }
+
+      if (!finalResponse) {
+        finalResponse = "I'm sorry, I couldn't process that query correctly.";
+      }
+
+      // Record total tokens used for this query
+      if (totalTokensInQuery > 0) {
+        this.db
+          .prepare(
+            `INSERT INTO daily_token_usage (date, tokens_used)
+             VALUES (?, ?)
+             ON CONFLICT(date) DO UPDATE SET
+               tokens_used = tokens_used + excluded.tokens_used,
+               updated_at = CURRENT_TIMESTAMP`
+          )
+          .run(today, totalTokensInQuery);
+      }
+
+      // Add assistant response to history
+      history.push(new AIMessage(finalResponse));
+
       // Trim history to max size (keep newest)
       if (history.length > this.MAX_HISTORY) {
         history = history.slice(-this.MAX_HISTORY);
       }
-
-      // Invoke LLM with tools context
-      const toolDescriptions = Array.from(this.tools.values())
-        .map((t) => `- \`${t.name}\`: ${t.description}`)
-        .join('\n');
-
-      const toolContext = `Available tools:\n${toolDescriptions}\n\nInvoke tools if needed. User messages are direct queries.`;
-
-      const messages = [new SystemMessage(this.systemPrompt + '\n\n' + toolContext), ...history];
-
-      logger.info({ userId, messageCount: history.length }, 'Querying agent');
-      const response = await this.model.invoke(messages);
-      const responseText = response.content.toString();
-
-      // Add assistant response to history
-      const assistantMsg = new AIMessage(responseText);
-      history.push(assistantMsg);
 
       // Persist conversation to database
       this.db.transaction(() => {
@@ -149,13 +233,13 @@ export class AgentExecutor {
             `INSERT INTO conversation_history (telegram_user_id, role, message, created_at)
              VALUES (?, ?, ?, CURRENT_TIMESTAMP)`
           )
-          .run(userId, 'assistant', responseText);
+          .run(userId, 'assistant', finalResponse);
       })();
 
       // Update in-memory history
       this.conversationHistories.set(userId, history);
 
-      return responseText;
+      return finalResponse;
     } catch (error) {
       logger.error({ userId, error: error instanceof Error ? error.message : String(error) }, 'Query failed');
       return '❌ An error occurred processing your query. Please try again.';
@@ -174,6 +258,7 @@ export class AgentExecutor {
    * Get loaded tools (for debugging/inspection).
    */
   getTools(): string[] {
-    return Array.from(this.tools.keys());
+    return Array.from(this.toolDefinitions.keys());
   }
 }
+

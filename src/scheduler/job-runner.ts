@@ -2,6 +2,7 @@ import { Database } from 'better-sqlite3';
 import { MonarchClient } from '../core/monarch-client';
 import { DatabaseManager } from '../core/database';
 import { InterpretationAgent } from '../interpretation/interpreter';
+import { TelegramBotService } from '../bot/telegram';
 import { RegistryEntry, AnalysisProgram } from '../types/programs';
 import { resolve } from 'path';
 import { randomUUID } from 'crypto';
@@ -19,6 +20,7 @@ export class JobRunner {
   private monarch: MonarchClient;
   private interpreter: InterpretationAgent;
   private tasks: Map<string, cron.ScheduledTask> = new Map();
+  private telegramBot: TelegramBotService | null = null;
 
   constructor(monarch: MonarchClient, interpreter: InterpretationAgent, db?: Database) {
     this.monarch = monarch;
@@ -27,7 +29,58 @@ export class JobRunner {
   }
 
   /**
-   * Starts the job runner: loads programs from registry, handles missed runs, schedules crons.
+   * Setter for Telegram bot (for push notifications).
+   */
+  setTelegramBot(bot: TelegramBotService): void {
+    this.telegramBot = bot;
+  }
+
+  /**
+   * Helper: fetch latest analysis result and push to Telegram group.
+   */
+  private async pushAnalysis(programName: string, displayName: string): Promise<void> {
+    const paused = this.db
+      .prepare("SELECT value FROM bot_state WHERE key = 'paused'")
+      .get() as { value: string } | undefined;
+
+    if (paused?.value === 'true') {
+      logger.info({ programName }, 'Push notification skipped (bot paused)');
+      return;
+    }
+
+    if (!this.telegramBot) {
+      logger.warn({ programName }, 'Push notification skipped (no telegramBot injected)');
+      return;
+    }
+
+    type AnalysisRow = { narrative: string | null; data: string; ran_at: string } | undefined;
+    const row = this.db
+      .prepare('SELECT narrative, data, ran_at FROM analysis_results WHERE program_name = ? ORDER BY ran_at DESC LIMIT 1')
+      .get(programName) as AnalysisRow;
+
+    if (!row) {
+      // 12.4: Do NOT fail silently
+      await this.telegramBot.sendGroupMessage(`📊 *${displayName}*\n\n⚠️ No results found.`);
+      return;
+    }
+
+    const timestamp = new Date(row.ran_at).toISOString().substring(0, 16);
+
+    if (row.narrative) {
+      await this.telegramBot.sendGroupMessage(`📊 *${displayName}* _(${timestamp})_\n\n${row.narrative}`);
+    } else {
+      // 12.4 fallback: NULL narrative means token ceiling was hit during interpretation
+      const dataStr = JSON.stringify(JSON.parse(row.data), null, 2);
+      await this.telegramBot.sendGroupMessage(
+        `📊 *${displayName}* _(${timestamp})_\n\n_Narrative unavailable. Raw data:_\n\`\`\`\n${dataStr}\n\`\`\``
+      );
+    }
+
+    logger.info({ programName }, 'Push notification sent');
+  }
+
+  /**
+   * Starts the job runner: loads programs from registry, handles missed runs, schedules crons, and push notifications.
    */
   async start(): Promise<void> {
     logger.info('JobRunner starting...');
@@ -36,32 +89,51 @@ export class JobRunner {
       .prepare('SELECT * FROM program_registry WHERE enabled = 1')
       .all() as RegistryEntry[];
 
-    if (entries.length === 0) {
-      logger.info('No enabled programs in registry');
-      return;
-    }
-
     // Check for and run missed programs
-    const now = new Date();
-    const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    if (entries.length > 0) {
+      const now = new Date();
+      const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
-    for (const entry of entries) {
-      const lastRunAt = entry.last_run_at ? new Date(entry.last_run_at) : null;
+      for (const entry of entries) {
+        const lastRunAt = entry.last_run_at ? new Date(entry.last_run_at) : null;
 
-      if (!lastRunAt || lastRunAt < oneDayAgo) {
-        logger.info({ program: entry.name }, 'Missed run detected, executing now');
-        await this.runProgram(entry.name);
+        if (!lastRunAt || lastRunAt < oneDayAgo) {
+          logger.info({ program: entry.name }, 'Missed run detected, executing now');
+          await this.runProgram(entry.name);
+        }
       }
+
+      // Schedule recurring runs
+      for (const entry of entries) {
+        const task = cron.schedule(entry.cron_schedule, () => this.runProgram(entry.name), {
+          timezone: 'America/Chicago',
+        });
+        this.tasks.set(entry.name, task);
+        logger.info({ program: entry.name, cron: entry.cron_schedule }, 'Program scheduled');
+      }
+    } else {
+      logger.info('No enabled programs in registry');
     }
 
-    // Schedule recurring runs
-    for (const entry of entries) {
-      const task = cron.schedule(entry.cron_schedule, () => this.runProgram(entry.name), {
-        timezone: 'America/Chicago',
-      });
-      this.tasks.set(entry.name, task);
-      logger.info({ program: entry.name, cron: entry.cron_schedule }, 'Program scheduled');
-    }
+    // Schedule daily digest push (9:00am, runs after 6:30am analysis)
+    const dailyPushTask = cron.schedule(
+      '0 9 * * *',
+      () => this.pushAnalysis('daily-spend-summary', 'Daily Spend Summary')
+        .catch((err) => logger.error({ error: err instanceof Error ? err.message : String(err) }, 'Daily push failed')),
+      { timezone: 'America/Chicago' }
+    );
+    this.tasks.set('push:daily-spend-summary', dailyPushTask);
+    logger.info({ cron: '0 9 * * *' }, 'Daily push notification scheduled');
+
+    // Schedule weekly review push (7:00pm Sunday, runs after 6:00pm analysis)
+    const weeklyPushTask = cron.schedule(
+      '0 19 * * 0',
+      () => this.pushAnalysis('weekly-category-totals', 'Weekly Category Totals')
+        .catch((err) => logger.error({ error: err instanceof Error ? err.message : String(err) }, 'Weekly push failed')),
+      { timezone: 'America/Chicago' }
+    );
+    this.tasks.set('push:weekly-category-totals', weeklyPushTask);
+    logger.info({ cron: '0 19 * * 0' }, 'Weekly push notification scheduled');
   }
 
   /**

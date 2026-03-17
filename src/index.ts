@@ -85,6 +85,9 @@ async function main(): Promise<void> {
       agentExecutor
     );
 
+    // Wire telegram bot into job runner for push notifications
+    jobRunner.setTelegramBot(telegramBot);
+
     // 7. Start job runner
     logger.info('Starting job runner...');
     await jobRunner.start();

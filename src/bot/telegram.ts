@@ -279,6 +279,17 @@ export class TelegramBotService {
   }
 
   /**
+   * Send a message to the group (used for push notifications).
+   */
+  async sendGroupMessage(text: string): Promise<void> {
+    try {
+      await this.bot.sendMessage(this.groupChatId, text, { parse_mode: 'Markdown' });
+    } catch (error) {
+      logger.error({ error: error instanceof Error ? error.message : String(error) }, 'Failed to send group message');
+    }
+  }
+
+  /**
    * Stop polling and close the bot.
    */
   stop(): void {

@@ -315,10 +315,10 @@ Once analysis programs are running and Step 10 is complete, add tool-specific sl
 
 After Step 9, schedule daily and weekly narrative pushes to Telegram:
 
-- [ ] 12.1 Daily digest (default 9:00am): fetch most recent `daily-spend-summary` result from `analysis_results`, extract narrative, send to group. Must run after `daily-spend-summary` program (scheduled 6:30am).
-- [ ] 12.2 Weekly review (default Sunday 7:00pm): fetch most recent `weekly-category-totals` result from `analysis_results`, extract narrative, send to group. Must run after `weekly-category-totals` program (scheduled 6:00pm).
-- [ ] 12.3 Before every push: check pause state (skip if paused) and daily token ceiling (skip if exceeded)
-- [ ] 12.4 **IMPORTANT:** If a push is scheduled but the program result is missing or narrative is NULL (due to token ceiling), send the raw JSON data or a placeholder message; do not fail silently
+- [x] 12.1 Daily digest (default 9:00am): fetch most recent `daily-spend-summary` result from `analysis_results`, extract narrative, send to group. Must run after `daily-spend-summary` program (scheduled 6:30am).
+- [x] 12.2 Weekly review (default Sunday 7:00pm): fetch most recent `weekly-category-totals` result from `analysis_results`, extract narrative, send to group. Must run after `weekly-category-totals` program (scheduled 6:00pm).
+- [x] 12.3 Before every push: check pause state (skip if paused) and daily token ceiling (skip if exceeded)
+- [x] 12.4 **IMPORTANT:** If a push is scheduled but the program result is missing or narrative is NULL (due to token ceiling), send the raw JSON data or a placeholder message; do not fail silently
 
 ---
 
@@ -360,12 +360,12 @@ After Step 9, schedule daily and weekly narrative pushes to Telegram:
 
 ### 15. Persistence and Reliability
 
-- [ ] 15.1 LaunchAgent plist is set up during Pre-MVP setup
-- [ ] 15.2 Configure the LaunchAgent to restart the process if it exits unexpectedly (KeepAlive + StandardOutput/Error logs)
-- [ ] 15.3 Implement JSON structured logging throughout — all jobs, bot messages, LLM calls (including token counts), and errors produce JSON log lines with timestamps and context. Use pino logger (already in use).
-- [ ] 15.4 Write `scripts/healthcheck.ts` — verifies: database is accessible, Monarch MCP server responds, Telegram bot is reachable, all scheduled programs ran within their expected window
-- [ ] 15.5 Send a startup message to the Telegram group when the bot (re)starts
-- [ ] 15.6 Graceful shutdown: send "Shutting down" message on SIGTERM/SIGINT, flush logs, close database, exit
+- [x] 15.1 LaunchAgent plist is set up during Pre-MVP setup
+- [x] 15.2 Configure the LaunchAgent to restart the process if it exits unexpectedly (KeepAlive + StandardOutput/Error logs)
+- [x] 15.3 Implement JSON structured logging throughout — all jobs, bot messages, LLM calls (including token counts), and errors produce JSON log lines with timestamps and context. Use pino logger (already in use).
+- [x] 15.4 Write `scripts/healthcheck.ts` — verifies: database is accessible, Monarch MCP server responds, Telegram bot is reachable, all scheduled programs ran within their expected window
+- [x] 15.5 Send a startup message to the Telegram group when the bot (re)starts
+- [x] 15.6 Graceful shutdown: send "Shutting down" message on SIGTERM/SIGINT, flush logs, close database, exit
 
 ---
 

@@ -39,7 +39,9 @@ export function createToolWrapper(
 
     async _call(_input: z.infer<typeof schema>): Promise<string> {
       try {
-        const scriptPath = resolve(toolDef.func);
+        // Transform src/programs/name.ts to dist/programs/name.js at runtime
+        const transformedPath = toolDef.func.replace(/^src\/programs\//, 'dist/programs/').replace(/\.ts$/, '.js');
+        const scriptPath = resolve(transformedPath);
         logger.info({ tool: this.name, scriptPath }, 'Executing tool');
 
         // Dynamically import the program script

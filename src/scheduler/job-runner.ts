@@ -191,8 +191,9 @@ export class JobRunner {
         return;
       }
 
-      // Load program module
-      const mod = (await import(resolve(entry.script_path))) as {
+      // Load program module (convert src/programs/name.ts to dist/programs/name.js at runtime)
+      const scriptPath = entry.script_path.replace(/^src\/programs\//, 'dist/programs/').replace(/\.ts$/, '.js');
+      const mod = (await import(resolve(scriptPath))) as {
         run(db: Database, monarch: MonarchClient): Promise<any>;
       };
 

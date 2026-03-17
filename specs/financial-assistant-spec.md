@@ -128,8 +128,8 @@ Tools to create — one per analysis program:
 - [x] 3.4 `mcp/tools/monthly-category-trends.json` — 3-month rolling totals per category, insights on changes
 - [x] 3.5 `mcp/tools/net-worth.json` — Current account balances and changes since yesterday/month
 - [x] 3.6 `mcp/tools/recurring-transactions.json` — Identify subscriptions and recurring bills, flag new/missing
-- [ ] 3.7 Load tool definitions at startup and pass to langchain agent executor
-- [ ] 3.8 Each tool definition includes a `func` property (or langchain tool binding) that wraps the corresponding analysis program. **Example:**
+- [x] 3.7 Load tool definitions at startup and pass to langchain agent executor
+- [x] 3.8 Each tool definition includes a `func` property (or langchain tool binding) that wraps the corresponding analysis program. **Example:**
   ```json
   {
     "name": "budget_variance",
@@ -286,11 +286,11 @@ Incoming queries are routed through a langchain agent executor. The LLM receives
   - [x] 10.2.1 Log user message to `question_log` table
   - [x] 10.2.2 Create langchain agent with: system_prompt=AGENTS.md, tools=[all MCP tools], model=Claude
   - [x] 10.2.3 Invoke executor with user query; LLM decides whether to use tools or answer ad hoc
-  - [-] 10.2.4 If tool invoked: execute tool, pass result back to LLM for final answer (deferred: requires tool binding)
+  - [x] 10.2.4 If tool invoked: execute tool, pass result back to LLM for final answer
   - [x] 10.2.5 If ad hoc: LLM generates answer directly (may call Monarch MCP for live data)
-- [ ] 10.3 For tool invocation:
-  - [ ] 10.3.1 Tool wraps analysis program execution with error handling
-  - [ ] 10.3.2 Return JSON result to LLM
+- [x] 10.3 For tool invocation:
+  - [x] 10.3.1 Tool wraps analysis program execution with error handling
+  - [x] 10.3.2 Return JSON result to LLM
 - [ ] 10.4 For async queries: acknowledge immediately ("Give me a moment..."), queue for background, invoke LLM on result, push answer
 - [x] 10.5 Maintain rolling conversation history per user in SQLite (cap at 20 most recent messages); load per-request for langchain context window
 - [x] 10.6 Implement LLM integration wrapper (`src/llm/client.ts`): ChatAnthropic integrated directly in AgentExecutor; model configurable via env var
@@ -347,14 +347,14 @@ After Step 9, schedule daily and weekly narrative pushes to Telegram:
 
 ### 14. Token Ceiling and Rate Limiting
 
-- [ ] 14.1 Store daily token usage in the `daily_token_usage` SQLite table, keyed by calendar date (already in schema)
-- [ ] 14.2 After every LLM API call, record tokens consumed (prompt + completion) and add to the day's running total
-- [ ] 14.3 Before every LLM API call — from the bot, the interpretation agent, or the question log analyzer — check the running total against the configured ceiling
-- [ ] 14.4 If the ceiling has been reached:
+- [x] 14.1 Store daily token usage in the `daily_token_usage` SQLite table, keyed by calendar date (already in schema)
+- [x] 14.2 After every LLM API call, record tokens consumed (prompt + completion) and add to the day's running total
+- [x] 14.3 Before every LLM API call — from the bot, the interpretation agent, or the question log analyzer — check the running total against the configured ceiling
+- [x] 14.4 If the ceiling has been reached:
   - Send a Telegram message to the group notifying that the daily LLM budget has been reached and the assistant will resume the following day
   - Decline all further LLM calls for the remainder of the day; the bot acknowledges messages with a plain-text response that does not invoke the LLM
-- [ ] 14.5 At the start of each calendar day, reset the daily token counter
-- [ ] 14.6 The ceiling value is configured in `.env` as `LLM_TOKEN_CEILING` and documented in `.env.example` with a suggested default (30000)
+- [x] 14.5 At the start of each calendar day, reset the daily token counter
+- [x] 14.6 The ceiling value is configured in `.env` as `LLM_TOKEN_CEILING` and documented in `.env.example` with a suggested default (30000)
 
 ---
 

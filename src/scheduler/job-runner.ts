@@ -159,7 +159,7 @@ export class JobRunner {
     const recurringPushTask = cron.schedule(
       '0 13 1 * *',
       () => this.pushAnalysis('recurring-transactions', 'Recurring Transactions')
-        .catch((err) => logger.error({ error: err instanceof Error ? error.message : String(err) }, 'Recurring transactions push failed')),
+        .catch((err) => logger.error({ error: err instanceof Error ? err.message : String(err) }, 'Recurring transactions push failed')),
       { timezone: 'America/Chicago' }
     );
     this.tasks.set('push:recurring-transactions', recurringPushTask);

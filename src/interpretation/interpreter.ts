@@ -1,10 +1,11 @@
 import { Database } from 'better-sqlite3';
 import { DatabaseManager } from '../core/database';
-import { ChatAnthropic } from '@langchain/anthropic';
 import { SystemMessage, HumanMessage } from '@langchain/core/messages';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import pino from 'pino';
+import { createChatAnthropic, withTimeout } from '../llm/llm-config';
+import { extractTokenCount } from '../llm/token-counter';
 
 const logger = pino();
 
@@ -14,31 +15,33 @@ const logger = pino();
  */
 export class InterpretationAgent {
   private db: Database;
-  private model: ChatAnthropic;
+  private model: ReturnType<typeof createChatAnthropic>;
   private agentsMdContent: string;
 
   constructor(db?: Database) {
     this.db = db || DatabaseManager.getInstance();
-    this.model = new ChatAnthropic({
-      modelName: process.env.LLM_MODEL || 'claude-sonnet-4-6',
-      apiKey: process.env.LLM_API_KEY,
-      temperature: 1, // Claude's default; required parameter
-      maxTokens: 1024,
-      // Don't set topP - let the API use its defaults
-    });
+    
+    // Initialize LLM model using centralized config
+    this.model = createChatAnthropic('interpreter');
+
     // Read AGENTS.md once at construction
-    this.agentsMdContent = readFileSync(resolve('AGENTS.md'), 'utf-8');
+    try {
+      this.agentsMdContent = readFileSync(resolve('AGENTS.md'), 'utf-8');
+    } catch (err) {
+      logger.error('AGENTS.md not found at repository root');
+      throw new Error('AGENTS.md is required at repository root');
+    }
   }
 
   /**
    * Interprets a program result as a brief narrative.
    * Respects token ceiling; logs usage; does not throw on failure.
+   * Returns narrative and token count if successful.
    */
   async interpret(
-    programRunId: string,
     programName: string,
     data: Record<string, any>
-  ): Promise<void> {
+  ): Promise<{ narrative: string; tokenCount: number } | null> {
     try {
       // Check token ceiling
       const today = new Date().toISOString().split('T')[0];
@@ -55,7 +58,7 @@ export class InterpretationAgent {
           { program: programName, tokensUsed, ceiling },
           'Token ceiling reached, skipping interpretation'
         );
-        return;
+        return null;
       }
 
       // Invoke LLM
@@ -65,48 +68,29 @@ export class InterpretationAgent {
         2
       )}`;
 
-      const response = await this.model.invoke([
-        new SystemMessage(this.agentsMdContent),
-        new HumanMessage(humanMessage),
-      ]);
+      // Add timeout protection
+      const response = await withTimeout(
+        this.model.invoke([
+          new SystemMessage(this.agentsMdContent),
+          new HumanMessage(humanMessage),
+        ])
+      );
 
-      const narrative = response.content;
-      // Handle both old and new langchain token metadata structures
-      const tokenCount =
-        (response.response_metadata as any)?.token_usage?.output_tokens ||
-        (response.response_metadata as any)?.usage?.output_tokens ||
-        0;
-
-      // Update analysis_results with narrative
-      this.db
-        .prepare(
-          `UPDATE analysis_results
-           SET narrative = ?, tokens_used = ?, interpreted_at = CURRENT_TIMESTAMP
-           WHERE program_run_id = ?`
-        )
-        .run(narrative, tokenCount, programRunId);
-
-      // Upsert daily_token_usage
-      this.db
-        .prepare(
-          `INSERT INTO daily_token_usage (date, tokens_used)
-           VALUES (?, ?)
-           ON CONFLICT(date) DO UPDATE SET
-             tokens_used = tokens_used + excluded.tokens_used,
-             updated_at = CURRENT_TIMESTAMP`
-        )
-        .run(today, tokenCount);
+      const narrative = response.content.toString();
+      const tokenCount = extractTokenCount(response);
 
       logger.info(
-        { program: programName, tokens: tokenCount, narrative: narrative.toString().substring(0, 50) },
+        { program: programName, tokens: tokenCount, narrative: narrative.substring(0, 50) },
         'Interpretation complete'
       );
+
+      return { narrative, tokenCount };
     } catch (error) {
       logger.error(
         { program: programName, error: error instanceof Error ? error.message : String(error) },
-        'Interpretation failed (continuing)'
+        'Interpretation failed'
       );
-      // Do not throw; narrative remains null
+      return null;
     }
   }
 }

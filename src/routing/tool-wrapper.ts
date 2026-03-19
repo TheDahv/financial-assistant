@@ -4,6 +4,7 @@ import { MonarchClient } from '../core/monarch-client';
 import { resolve } from 'path';
 import { z } from 'zod';
 import pino from 'pino';
+import { resolveProgramPath } from '../core/path-utils';
 
 const logger = pino();
 
@@ -39,8 +40,8 @@ export function createToolWrapper(
 
     async _call(_input: z.infer<typeof schema>): Promise<string> {
       try {
-        // Transform src/programs/name.ts to dist/programs/name.js at runtime
-        const transformedPath = toolDef.func.replace(/^src\/programs\//, 'dist/programs/').replace(/\.ts$/, '.js');
+        // Transform src/programs/name.ts to dist/programs/name.js using path utility
+        const transformedPath = resolveProgramPath(toolDef.func);
         const scriptPath = resolve(transformedPath);
         logger.info({ tool: this.name, scriptPath }, 'Executing tool');
 

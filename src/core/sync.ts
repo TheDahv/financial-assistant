@@ -35,6 +35,7 @@ export class SyncService {
     };
 
     try {
+      console.log('Sync started...');
       // 1. Sync Accounts first (required for foreign keys)
       const accounts = await this.monarch.getAccounts();
       this.upsertAccounts(accounts);
@@ -57,6 +58,16 @@ export class SyncService {
       stats.transactionsPruned = this.pruneOldTransactions(90);
 
       stats.endTime = new Date();
+
+      // Record successful sync in bot_state
+      this.db.prepare(`
+        INSERT INTO bot_state (key, value, updated_at)
+        VALUES ('last_sync', ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(key) DO UPDATE SET
+          value = excluded.value,
+          updated_at = CURRENT_TIMESTAMP
+      `).run(stats.endTime.toISOString());
+
       console.log(`Sync completed: ${stats.transactionsAdded} added, ${stats.transactionsPruned} pruned.`);
     } catch (error) {
       stats.error = error instanceof Error ? error.message : String(error);

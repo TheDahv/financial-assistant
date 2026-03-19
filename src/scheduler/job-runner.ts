@@ -9,6 +9,7 @@ import { resolve } from 'path';
 import { randomUUID } from 'crypto';
 import * as cron from 'node-cron';
 import pino from 'pino';
+import { resolveProgramPath } from '../core/path-utils';
 
 const logger = pino();
 
@@ -34,6 +35,19 @@ export class JobRunner {
    */
   setTelegramBot(bot: TelegramBotService): void {
     this.telegramBot = bot;
+  }
+
+  /**
+   * Validates that analysis output is meaningful (not empty).
+   * @param data - The analysis result data
+   * @returns true if data has meaningful content
+   */
+  private hasData(data: any): boolean {
+    if (!data || typeof data !== 'object') return false;
+    const keys = Object.keys(data);
+    if (keys.length === 0) return false;
+    // Ensure serialized data is substantive (not just '{}')
+    return JSON.stringify(data).length > 10;
   }
 
   /**
@@ -208,9 +222,9 @@ export class JobRunner {
         return;
       }
 
-      // Load program module (convert src/programs/name.ts to dist/programs/name.js at runtime)
-      const scriptPath = entry.script_path.replace(/^src\/programs\//, 'dist/programs/').replace(/\.ts$/, '.js');
-      const mod = (await import(resolve(scriptPath))) as {
+      // Load program module using path utility for consistent transformation
+      const transformedPath = resolveProgramPath(entry.script_path);
+      const mod = (await import(resolve(transformedPath))) as {
         run(db: Database, monarch: MonarchClient): Promise<any>;
       };
 
@@ -218,15 +232,43 @@ export class JobRunner {
       const programRunId = randomUUID();
       const result = await mod.run(this.db, this.monarch);
 
-      // Write result to database
+      // Validate that successful results actually contain data
+      if (result.success && !this.hasData(result.data)) {
+        logger.warn(
+          { program: name, data: JSON.stringify(result.data).substring(0, 50) },
+          'Program returned empty data'
+        );
+      }
+
+      // Write result to database and invoke interpreter
+      let narrative: string | null = null;
+      let tokensUsed = 0;
+
+      if (result.success && this.hasData(result.data)) {
+        const interpretation = await this.interpreter.interpret(name, result.data);
+        if (interpretation) {
+          narrative = interpretation.narrative;
+          tokensUsed = interpretation.tokenCount;
+        }
+      }
+
+      // Persist result and interpretation to database
       this.db.transaction(() => {
         this.db
           .prepare(
             `INSERT INTO analysis_results (
-              program_name, program_run_id, ran_at, data, success, error
-            ) VALUES (?, ?, CURRENT_TIMESTAMP, ?, ?, ?)`
+              program_name, program_run_id, ran_at, data, success, error, narrative, tokens_used
+            ) VALUES (?, ?, CURRENT_TIMESTAMP, ?, ?, ?, ?, ?)`
           )
-          .run(entry.name, programRunId, JSON.stringify(result.data), result.success ? 1 : 0, result.error);
+          .run(
+            entry.name,
+            programRunId,
+            JSON.stringify(result.data),
+            result.success ? 1 : 0,
+            result.error,
+            narrative,
+            tokensUsed > 0 ? tokensUsed : null
+          );
 
         // Update registry
         this.db
@@ -240,11 +282,6 @@ export class JobRunner {
           )
           .run(result.success ? 'success' : 'error', result.error || null, name);
       })();
-
-      // Invoke interpreter if successful
-      if (result.success) {
-        await this.interpreter.interpret(programRunId, name, result.data);
-      }
 
       const duration = Date.now() - start;
       logger.info(

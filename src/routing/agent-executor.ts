@@ -8,6 +8,8 @@ import { ChatAnthropic } from '@langchain/anthropic';
 import { SystemMessage, HumanMessage, AIMessage, BaseMessage, ToolMessage } from '@langchain/core/messages';
 import { StructuredTool } from '@langchain/core/tools';
 import { createToolWrapper, MCPToolDefinition } from './tool-wrapper';
+import { createChatAnthropic, withTimeout } from '../core/llm-config';
+import { extractTokenCount } from '../llm/token-counter';
 import pino from 'pino';
 
 const logger = pino();
@@ -32,17 +34,16 @@ export class AgentExecutor {
     this.monarch = monarch;
     this.jobRunner = jobRunner;
 
-    // Initialize LLM model with proper configuration for Claude Sonnet 4.6
-    this.model = new ChatAnthropic({
-      model: process.env.LLM_MODEL || 'claude-3-5-sonnet-20241022',
-      temperature: 0,
-      apiKey: process.env.LLM_API_KEY,
-      maxTokens: 1024,
-      maxRetries: 2,
-    });
+    // Initialize LLM model using centralized config
+    this.model = createChatAnthropic('agent');
 
     // Load system prompt from AGENTS.md
-    this.systemPrompt = readFileSync(resolve('AGENTS.md'), 'utf-8');
+    try {
+      this.systemPrompt = readFileSync(resolve('AGENTS.md'), 'utf-8');
+    } catch (err) {
+      logger.error('AGENTS.md not found at repository root');
+      throw new Error('AGENTS.md is required at repository root');
+    }
 
     // Load tool definitions and create wrappers
     this.loadTools();
@@ -55,7 +56,13 @@ export class AgentExecutor {
    */
   private loadTools(): void {
     const toolsDir = join(process.cwd(), 'mcp', 'tools');
-    const files = readdirSync(toolsDir).filter((f) => f.endsWith('.json'));
+    let files: string[] = [];
+    try {
+      files = readdirSync(toolsDir).filter((f) => f.endsWith('.json'));
+    } catch (err) {
+      logger.warn({ toolsDir }, 'Tools directory not found or inaccessible');
+      return;
+    }
 
     const loadedTools: StructuredTool[] = [];
 
@@ -148,22 +155,20 @@ export class AgentExecutor {
       let finalResponse = '';
       let iterations = 0;
       let totalTokensInQuery = 0;
-      const MAX_ITERATIONS = 3;
+      const MAX_ITERATIONS = parseInt(process.env.LLM_MAX_ITERATIONS || '3');
 
       while (iterations < MAX_ITERATIONS) {
         iterations++;
         
         const modelWithTools = this.model.bindTools(this.tools);
-        const response = await modelWithTools.invoke(currentMessages);
+        // Add timeout protection
+        const response = await withTimeout(modelWithTools.invoke(currentMessages));
         
         const aiMessage = response as AIMessage;
         currentMessages.push(aiMessage);
 
-        // Track tokens
-        const tokenCount =
-          (response.response_metadata as any)?.token_usage?.total_tokens ||
-          (response.response_metadata as any)?.usage?.total_tokens ||
-          0;
+        // Track tokens using centralized counter
+        const tokenCount = extractTokenCount(response);
         totalTokensInQuery += tokenCount;
         
         // Check for tool calls
@@ -194,6 +199,21 @@ export class AgentExecutor {
         break;
       }
 
+      logger.info(
+        {
+          userId,
+          iterations,
+          maxIterations: MAX_ITERATIONS,
+          reachedMax: iterations >= MAX_ITERATIONS,
+        },
+        'Tool-calling loop completed'
+      );
+
+      if (iterations >= MAX_ITERATIONS && !finalResponse) {
+        logger.warn({ userId }, 'Tool-calling loop hit max iterations without final response');
+        finalResponse = "I'm sorry, I'm having trouble completing that request within the allowed steps.";
+      }
+
       if (!finalResponse) {
         finalResponse = "I'm sorry, I couldn't process that query correctly.";
       }
@@ -220,29 +240,34 @@ export class AgentExecutor {
       }
 
       // Persist conversation to database
-      this.db.transaction(() => {
-        this.db
-          .prepare(
-            `INSERT INTO conversation_history (telegram_user_id, role, message, created_at)
-             VALUES (?, ?, ?, CURRENT_TIMESTAMP)`
-          )
-          .run(userId, 'user', message);
+      try {
+        this.db.transaction(() => {
+          this.db
+            .prepare(
+              `INSERT INTO conversation_history (telegram_user_id, role, message, created_at)
+               VALUES (?, ?, ?, CURRENT_TIMESTAMP)`
+            )
+            .run(userId, 'user', message);
 
-        this.db
-          .prepare(
-            `INSERT INTO conversation_history (telegram_user_id, role, message, created_at)
-             VALUES (?, ?, ?, CURRENT_TIMESTAMP)`
-          )
-          .run(userId, 'assistant', finalResponse);
-      })();
+          this.db
+            .prepare(
+              `INSERT INTO conversation_history (telegram_user_id, role, message, created_at)
+               VALUES (?, ?, ?, CURRENT_TIMESTAMP)`
+            )
+            .run(userId, 'assistant', finalResponse);
+        })();
 
-      // Update in-memory history
-      this.conversationHistories.set(userId, history);
+        // Only update in-memory history if DB write succeeds
+        this.conversationHistories.set(userId, history);
+      } catch (err) {
+        logger.error({ userId, error: err instanceof Error ? err.message : String(err) }, 'Failed to persist conversation');
+        // Don't update memory cache; will reload from DB on next query
+      }
 
       return finalResponse;
     } catch (error) {
       logger.error({ userId, error: error instanceof Error ? error.message : String(error) }, 'Query failed');
-      return '❌ An error occurred processing your query. Please try again.';
+      return `❌ ${error instanceof Error ? error.message : 'An error occurred processing your query. Please try again.'}`;
     }
   }
 

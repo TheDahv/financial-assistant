@@ -19,6 +19,7 @@
     "list-programs": "node dist/scripts/list-programs.js",
     "run-program": "node dist/scripts/run-program.js",
     "reset-db": "rm -f $DATABASE_PATH && npm run build && npm run verify-db",
+    "repl": "ts-node scripts/repl.ts",
     "lint": "eslint src --ext .ts",
     "format": "prettier --write 'src/**/*.ts'"
   },

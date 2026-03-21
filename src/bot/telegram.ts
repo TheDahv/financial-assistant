@@ -62,11 +62,19 @@ export class TelegramBotService {
     // Silently ignore non-whitelisted users
     if (!userId || !this.whitelistUserIds.has(userId)) {
       logger.info({ userId, chatId, whitelist: Array.from(this.whitelistUserIds) }, '⚠️ Message ignored (non-whitelisted user)');
+      await this.bot.sendMessage(chatId, '❌ I don\'t recognize you. Check with the admin.');
       return;
     }
 
     logger.info({ userId, chatId, text: text.substring(0, 50) }, '✅ Message from whitelisted user');
 
+    const ackMsgs = [
+      'Got it! Let me look that up.',
+      'Working on it...',
+      'Hang on while I look into it.',
+      'Message received! Let me check.'
+    ];
+    await this.bot.sendMessage(chatId, ackMsgs[Math.floor(Math.random() * ackMsgs.length)]);
     try {
       // Route slash commands
       if (text.startsWith('/')) {

@@ -1,7 +1,7 @@
 import { Database } from 'better-sqlite3';
 import { MonarchClient } from './monarch-client';
 import { DatabaseManager } from './database';
-import { Account, Transaction } from 'monarchmoney';
+import { MonarchTransaction } from '../types/monarch';
 
 export interface SyncStats {
   accountsProcessed: number;
@@ -38,7 +38,7 @@ export class SyncService {
       console.log('Sync started...');
       // 1. Sync Accounts first (required for foreign keys)
       const accounts = await this.monarch.getAccounts();
-      this.upsertAccounts(accounts);
+      this.upsertAccounts(accounts as any);
       stats.accountsProcessed = accounts.length;
 
       // 2. Sync Transactions (90-day rolling window)
@@ -50,7 +50,7 @@ export class SyncService {
         startDate: startDateStr,
       });
 
-      const { added, skipped } = this.upsertTransactions(transactionsResponse.transactions);
+      const { added, skipped } = this.upsertTransactions(transactionsResponse.transactions as any);
       stats.transactionsAdded = added;
       stats.transactionsSkipped = skipped;
 
@@ -82,7 +82,7 @@ export class SyncService {
   /**
    * Upserts accounts into the database.
    */
-  private upsertAccounts(accounts: Account[]): void {
+  private upsertAccounts(accounts: any[]): void {
     const upsertStmt = this.db.prepare(`
       INSERT INTO accounts (id, name, type, balance, currency, last_synced, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
@@ -95,7 +95,7 @@ export class SyncService {
         updated_at = CURRENT_TIMESTAMP
     `);
 
-    const transaction = this.db.transaction((items: Account[]) => {
+    const transaction = this.db.transaction((items: any[]) => {
       for (const acc of items) {
         upsertStmt.run(
           acc.id,
@@ -114,7 +114,7 @@ export class SyncService {
   /**
    * Upserts transactions and returns counts of added/skipped.
    */
-  private upsertTransactions(transactions: Transaction[]): { added: number; skipped: number } {
+  private upsertTransactions(transactions: MonarchTransaction[]): { added: number; skipped: number } {
     let added = 0;
     let skipped = 0;
 
@@ -128,7 +128,7 @@ export class SyncService {
 
     const syncedAt = new Date().toISOString();
 
-    const transaction = this.db.transaction((items: Transaction[]) => {
+    const transaction = this.db.transaction((items: MonarchTransaction[]) => {
       for (const tx of items) {
         const exists = checkStmt.get(tx.id);
         if (exists) {
@@ -139,7 +139,7 @@ export class SyncService {
         insertStmt.run(
           tx.id,
           tx.date,
-          tx.merchantName || 'Unknown',
+          (tx.merchant?.name || 'Unknown').normalize(),
           tx.amount,
           tx.category?.name || 'Uncategorized',
           tx.account.id,

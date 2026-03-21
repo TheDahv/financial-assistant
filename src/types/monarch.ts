@@ -1,7 +1,16 @@
 /**
  * Types for Monarch Money API responses.
- * These model the structures returned by the monarchmoney library.
+ * These model the actual structures returned by the Monarch Money API.
+ * Note: The monarchmoney library's types are incomplete/incorrect, so we define our own.
  */
+
+export interface MonarchMerchant {
+  name: string;
+  id?: string;
+  transactionsCount?: number;
+  logoUrl?: string;
+  recurringTransactionStream?: any;
+}
 
 export interface MonarchBudget {
   id: string;
@@ -34,7 +43,7 @@ export interface MonarchAccount {
 export interface MonarchTransaction {
   id: string;
   date: string;
-  merchantName?: string;
+  merchant: MonarchMerchant;  // Correct structure: merchant.name not merchantName
   amount: number;
   category?: MonarchCategory;
   account: MonarchAccount;

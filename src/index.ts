@@ -1,7 +1,7 @@
 import dotenv from "dotenv";
 
-// Load .env from absolute path (works when run as service)
-dotenv.config({ path: "/Users/thedahv/Development/financial-assistant/.env" });
+// Load .env (works when run from repo directory or as service with correct WorkingDirectory)
+dotenv.config();
 import { DatabaseManager } from "./core/database";
 import { MonarchClient } from "./core/monarch-client";
 import { JobRunner } from "./scheduler/job-runner";

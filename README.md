@@ -98,6 +98,7 @@ financial-assistant/
 ### Setup
 
 1. **Clone and install:**
+
    ```bash
    git clone <repo-url>
    cd financial-assistant
@@ -105,6 +106,7 @@ financial-assistant/
    ```
 
 2. **Configure environment:**
+
    ```bash
    cp .env.example .env
    # Edit .env with your credentials:
@@ -116,6 +118,7 @@ financial-assistant/
    ```
 
 3. **Verify connectivity:**
+
    ```bash
    npm run verify-monarch
    npm run verify-db
@@ -123,6 +126,7 @@ financial-assistant/
    ```
 
 4. **Register analysis programs:**
+
    ```bash
    npm run register-program -- \
      --script src/programs/daily-spend-summary.ts \
@@ -191,8 +195,8 @@ financial-assistant/
 
 ## Documentation
 
-- **AGENTS.md** — System prompt for all LLM invocations. Defines role, tools, when to use tools vs. ad hoc answers.
-- **SYSTEM.md** — Runtime context. Covers push/pull modes, pause state, token ceiling, conversation history.
+- **AGENTS.md** — System prompt for local AI-assisted development.
+- **SYSTEM.md** — System prompt for runtime LLM analysis and responses. Covers push/pull modes, pause state, token ceiling, conversation history.
 - **DEVELOPMENT.md** — Developer reference. Directory structure, coding conventions, testing patterns, how to run the system.
 - **specs/architecture-design.md** — Detailed architecture, job runner design, LLM interaction model, component reuse, error handling.
 - **specs/analysis-programs-design.md** — Specification for each analysis program: inputs, outputs, edge cases.
@@ -230,6 +234,7 @@ The bot maintains a rolling conversation history (20 most recent messages per us
 - **Fixtures:** Test data in `tests/fixtures/`
 
 Example:
+
 ```bash
 npm test -- budget-variance.test.ts
 npm run test:watch -- programs/
@@ -239,6 +244,7 @@ npm run test:coverage
 ## Persistence
 
 All state lives in SQLite:
+
 - Program registry and execution history
 - Analysis results (JSON + narrative)
 - Daily token usage
@@ -251,16 +257,13 @@ The application persists via a macOS LaunchAgent that starts on login and restar
 ## Development Workflow
 
 See **DEVELOPMENT.md** for:
+
 - How to write analysis programs
 - How to write MCP tools
 - Security guidelines
 - Testing patterns
 - How to run the system
 
-## License
-
-[Specify as needed]
-
 ## Support
 
-For questions or issues, see the development guide or check the Telegram group for command help.
+For questions or issues, see the development guide or submit an issue in GitHub.

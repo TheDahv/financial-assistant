@@ -403,8 +403,6 @@ The application runs persistently on a Mac Mini via a LaunchAgent. This allows t
      <dict>
        <key>PATH</key>
        <string>/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
-       <key>HOME</key>
-       <string>/Users/thedahv</string>
      </dict>
      <key>RunAtLoad</key>
      <true/>
@@ -425,7 +423,7 @@ The application runs persistently on a Mac Mini via a LaunchAgent. This allows t
    ```
 
    **Edit the paths:**
-   - Replace `/path/to/financial-assistant` with the actual repo path (e.g., `/Users/thedahv/Development/financial-assistant`)
+   - Replace `/path/to/financial-assistant` with the actual repo path (e.g., `/Users/YOUR_USERNAME/Development/financial-assistant`)
    - Verify `node` path: `which node` (should be `/usr/local/bin/node` or similar)
 
 2. **Load the agent:**

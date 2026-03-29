@@ -1,15 +1,13 @@
-import { Database } from 'better-sqlite3';
-import { MonarchClient } from '../core/monarch-client';
-import { ProgramResult } from '../types/programs';
-import { DBTransactionAggregate } from '../types/monarch';
-import { round, formatDate, getDaysAgo, calculateVariance } from './helpers';
+import { Database } from "better-sqlite3";
+import { MonarchClient } from "../core/monarch-client";
+import { ProgramResult } from "../types/programs";
 
 interface CategoryTotals {
   name: string;
   spent: number;
   count: number;
   dailyAverage: number;
-  trend: 'up' | 'down' | 'stable';
+  trend: "up" | "down" | "stable";
 }
 
 interface WeeklyCategoryTotalsOutput {
@@ -23,16 +21,22 @@ interface WeeklyCategoryTotalsOutput {
   comparison: {
     previousWeek: number;
     weekOverWeek: number; // percentage
-    trendDirection: 'up' | 'down' | 'stable';
+    trendDirection: "up" | "down" | "stable";
   };
 }
 
 /**
  * Analyzes spending by category for the trailing 7 days.
  */
-export async function run(db: Database, monarch: MonarchClient): Promise<ProgramResult> {
+export async function run(
+  db: Database,
+  monarch: MonarchClient,
+): Promise<ProgramResult> {
   const timestamp = new Date().toISOString();
 
+  throw new Error("how did you get here");
+
+  /*
   try {
     const today = new Date();
     const endDate = formatDate(today);
@@ -118,4 +122,5 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
       error: error instanceof Error ? error.message : 'Unknown error',
     };
   }
+    */
 }

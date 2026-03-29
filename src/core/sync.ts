@@ -1,11 +1,11 @@
-import { Database } from 'better-sqlite3';
-import { MonarchClient } from './monarch-client';
-import { DatabaseManager } from './database';
+import { Database } from "better-sqlite3";
+import { MonarchClient } from "./monarch-client";
+import { DatabaseManager } from "./database";
 import {
   MonarchCategoryGroupMonthlyAmount,
   MonarchTransaction,
-  MonarchCategoryGroup
-} from '../types/monarch';
+  MonarchCategoryGroup,
+} from "../types/monarch";
 
 export interface SyncStats {
   accountsProcessed: number;
@@ -39,7 +39,7 @@ export class SyncService {
     };
 
     try {
-      console.log('Sync started...');
+      console.log("Sync started...");
       // 1. Sync Accounts first (required for foreign keys)
       const accounts = await this.monarch.getAccounts();
       this.upsertAccounts(accounts as any);
@@ -48,13 +48,15 @@ export class SyncService {
       // 2. Sync Transactions (90-day rolling window)
       const startDate = new Date();
       startDate.setDate(startDate.getDate() - 90);
-      const startDateStr = startDate.toISOString().split('T')[0];
+      const startDateStr = startDate.toISOString().split("T")[0];
 
       const transactionsResponse = await this.monarch.getTransactions({
         startDate: startDateStr,
       });
 
-      const { added, skipped } = this.upsertTransactions(transactionsResponse.transactions as any);
+      const { added, skipped } = this.upsertTransactions(
+        transactionsResponse.transactions as any,
+      );
       stats.transactionsAdded = added;
       stats.transactionsSkipped = skipped;
 
@@ -67,23 +69,29 @@ export class SyncService {
       const budgetsResponse = await this.monarch.getBudgets();
       this.upsertBudgets(
         budgetsResponse.categoryGroups,
-        budgetsResponse.budgetData.monthlyAmountsByCategoryGroup
+        budgetsResponse.budgetData.monthlyAmountsByCategoryGroup,
       );
 
       // Record successful sync in bot_state
-      this.db.prepare(`
+      this.db
+        .prepare(
+          `
         INSERT INTO bot_state (key, value, updated_at)
         VALUES ('last_sync', ?, CURRENT_TIMESTAMP)
         ON CONFLICT(key) DO UPDATE SET
           value = excluded.value,
           updated_at = CURRENT_TIMESTAMP
-      `).run(stats.endTime.toISOString());
+      `,
+        )
+        .run(stats.endTime.toISOString());
 
-      console.log(`Sync completed: ${stats.transactionsAdded} added, ${stats.transactionsPruned} pruned.`);
+      console.log(
+        `Sync completed: ${stats.transactionsAdded} added, ${stats.transactionsPruned} pruned.`,
+      );
     } catch (error) {
       stats.error = error instanceof Error ? error.message : String(error);
       stats.endTime = new Date();
-      console.error('Sync failed:', stats.error);
+      console.error("Sync failed:", stats.error);
       throw error;
     }
 
@@ -113,8 +121,8 @@ export class SyncService {
           acc.displayName,
           acc.type.name,
           acc.currentBalance,
-          'USD', // Library doesn't easily expose currency code on Account
-          new Date().toISOString()
+          "USD", // Library doesn't easily expose currency code on Account
+          new Date().toISOString(),
         );
       }
     });
@@ -125,11 +133,16 @@ export class SyncService {
   /**
    * Upserts transactions and returns counts of added/skipped.
    */
-  private upsertTransactions(transactions: MonarchTransaction[]): { added: number; skipped: number } {
+  private upsertTransactions(transactions: MonarchTransaction[]): {
+    added: number;
+    skipped: number;
+  } {
     let added = 0;
     let skipped = 0;
 
-    const checkStmt = this.db.prepare('SELECT 1 FROM transactions WHERE id = ?');
+    const checkStmt = this.db.prepare(
+      "SELECT 1 FROM transactions WHERE id = ?",
+    );
     const insertStmt = this.db.prepare(`
       INSERT INTO transactions (
         id, date, merchant, amount, category,
@@ -150,13 +163,13 @@ export class SyncService {
         insertStmt.run(
           tx.id,
           tx.date,
-          (tx.merchant?.name || 'Unknown').normalize(),
+          (tx.merchant?.name || "Unknown").normalize(),
           tx.amount,
-          tx.category?.name || 'Uncategorized',
+          tx.category?.name || "Uncategorized",
           tx.account.id,
           tx.account.displayName,
           tx.notes || null,
-          syncedAt
+          syncedAt,
         );
         added++;
       }
@@ -166,7 +179,10 @@ export class SyncService {
     return { added, skipped };
   }
 
-  private upsertBudgets(categoryGroups: MonarchCategoryGroup[], budgets: MonarchCategoryGroupMonthlyAmount[]): void {
+  private upsertBudgets(
+    categoryGroups: MonarchCategoryGroup[],
+    budgets: MonarchCategoryGroupMonthlyAmount[],
+  ): void {
     const metadata: { [key: string]: MonarchCategoryGroup } = {};
     for (const group of categoryGroups) {
       metadata[group.id] = group;
@@ -184,20 +200,24 @@ export class SyncService {
         updated_at = excluded.updated_at
     `);
 
-    const transaction = this.db.transaction((budgets: MonarchCategoryGroupMonthlyAmount[]) => {
-      for (const b of budgets) {
-        let latest = b.monthlyAmounts.sort((a, b) => a.month > b.month ? -1 : 1)[0];
-        upsertStmt.run(
-          b.categoryGroup.id,
-          metadata[b.categoryGroup.id].name,
-          latest.plannedCashFlowAmount,
-          latest.actualAmount,
-          latest.remainingAmount,
-          new Date().toISOString(),
-          metadata[b.categoryGroup.id].updatedAt
-        );
-      }
-    });
+    const transaction = this.db.transaction(
+      (budgets: MonarchCategoryGroupMonthlyAmount[]) => {
+        for (const b of budgets) {
+          const latest = b.monthlyAmounts.sort((a, b) =>
+            a.month > b.month ? -1 : 1,
+          )[0];
+          upsertStmt.run(
+            b.categoryGroup.id,
+            metadata[b.categoryGroup.id].name,
+            latest.plannedCashFlowAmount,
+            latest.actualAmount,
+            latest.remainingAmount,
+            new Date().toISOString(),
+            metadata[b.categoryGroup.id].updatedAt,
+          );
+        }
+      },
+    );
 
     transaction(budgets);
   }
@@ -208,9 +228,9 @@ export class SyncService {
   private pruneOldTransactions(days: number): number {
     const pruneDate = new Date();
     pruneDate.setDate(pruneDate.getDate() - days);
-    const pruneDateStr = pruneDate.toISOString().split('T')[0];
+    const pruneDateStr = pruneDate.toISOString().split("T")[0];
 
-    const stmt = this.db.prepare('DELETE FROM transactions WHERE date < ?');
+    const stmt = this.db.prepare("DELETE FROM transactions WHERE date < ?");
     const result = stmt.run(pruneDateStr);
 
     return result.changes;

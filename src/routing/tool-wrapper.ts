@@ -1,10 +1,10 @@
-import { StructuredTool } from '@langchain/core/tools';
-import { Database } from 'better-sqlite3';
-import { MonarchClient } from '../core/monarch-client';
-import { resolve } from 'path';
-import { z } from 'zod';
-import pino from 'pino';
-import { resolveProgramPath } from '../core/path-utils';
+import { StructuredTool } from "@langchain/core/tools";
+import { Database } from "better-sqlite3";
+import { MonarchClient } from "../core/monarch-client";
+import { resolve } from "path";
+import { z } from "zod";
+import pino from "pino";
+import { resolveProgramPath } from "../core/path-utils";
 
 const logger = pino();
 
@@ -26,7 +26,7 @@ export interface MCPToolDefinition {
 export function createToolWrapper(
   toolDef: MCPToolDefinition,
   db: Database,
-  monarch: MonarchClient
+  monarch: MonarchClient,
 ): StructuredTool {
   // Construct a dynamic Zod schema from the inputSchema
   // For now, most of our tools have empty input schemas {}
@@ -43,19 +43,21 @@ export function createToolWrapper(
         // Transform src/programs/name.ts to dist/programs/name.js using path utility
         const transformedPath = resolveProgramPath(toolDef.func);
         const scriptPath = resolve(transformedPath);
-        logger.info({ tool: this.name, scriptPath }, 'Executing tool');
+        logger.info({ tool: this.name, scriptPath }, "Executing tool");
 
         // Dynamically import the program script
         const mod = await import(scriptPath);
-        if (typeof mod.run !== 'function') {
-          throw new Error(`Program script at ${scriptPath} does not export a 'run' function`);
+        if (typeof mod.run !== "function") {
+          throw new Error(
+            `Program script at ${scriptPath} does not export a 'run' function`,
+          );
         }
 
         // Execute the program
         const result = await mod.run(db, monarch);
 
         if (!result.success) {
-          return `❌ Program execution failed: ${result.error || 'Unknown error'}`;
+          return `❌ Program execution failed: ${result.error || "Unknown error"}`;
         }
 
         // Return the raw JSON data as a string
@@ -63,8 +65,11 @@ export function createToolWrapper(
         return JSON.stringify(result.data, null, 2);
       } catch (error) {
         logger.error(
-          { tool: this.name, error: error instanceof Error ? error.message : String(error) },
-          'Tool execution failed'
+          {
+            tool: this.name,
+            error: error instanceof Error ? error.message : String(error),
+          },
+          "Tool execution failed",
         );
         return `❌ Tool execution failed: ${error instanceof Error ? error.message : String(error)}`;
       }

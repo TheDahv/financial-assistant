@@ -1,4 +1,4 @@
-import { Database } from 'better-sqlite3';
+import { Database } from "better-sqlite3";
 
 /**
  * Rounds a number to 2 decimal places (cents).
@@ -11,7 +11,7 @@ export function round(value: number): number {
  * Returns YYYY-MM-DD string for a given Date object.
  */
 export function formatDate(date: Date): string {
-  return date.toISOString().split('T')[0];
+  return date.toISOString().split("T")[0];
 }
 
 /**
@@ -28,7 +28,7 @@ export function getDaysAgo(days: number): string {
  */
 export function getMonthStart(): string {
   const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
 }
 
 /**
@@ -37,14 +37,14 @@ export function getMonthStart(): string {
 export function getPreviousAnalysisResult(
   db: Database,
   programName: string,
-  daysAgo?: number
+  daysAgo?: number,
 ): any | null {
   let query = `SELECT data FROM analysis_results WHERE program_name = ?`;
   const params: any[] = [programName];
 
   if (daysAgo !== undefined) {
     query += ` AND ran_at LIKE ?`;
-    params.push(getDaysAgo(daysAgo) + '%');
+    params.push(getDaysAgo(daysAgo) + "%");
   }
 
   query += ` ORDER BY ran_at DESC LIMIT 1`;

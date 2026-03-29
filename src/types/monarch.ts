@@ -33,13 +33,13 @@ export interface MonarchCategory {
 export interface MonarchCategoryGroupMonthlyAmount {
   categoryGroup: {
     id: string;
-  }
+  };
   monthlyAmounts: {
     month: string;
     plannedCashFlowAmount: number;
     actualAmount: number;
     remainingAmount: number;
-  }[]
+  }[];
 }
 
 export interface MonarchCategoryGroup {
@@ -61,7 +61,7 @@ export interface MonarchAccount {
 export interface MonarchTransaction {
   id: string;
   date: string;
-  merchant: MonarchMerchant;  // Correct structure: merchant.name not merchantName
+  merchant: MonarchMerchant; // Correct structure: merchant.name not merchantName
   amount: number;
   category?: MonarchCategory;
   account: MonarchAccount;

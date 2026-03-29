@@ -75,7 +75,7 @@ async function startRepl(opts: options): Promise<void> {
     if (opts.withBot && db && monarch && jobRunner) {
       logger.info('Telegram bot requested')
       const whitelistUserIds = (process.env.TELEGRAM_WHITELIST_USER_IDS || '').split(',');
-      let agentExecutor = new AgentExecutor(monarch, jobRunner, db);
+      const agentExecutor = new AgentExecutor(monarch, jobRunner, db);
       bot = new TelegramBotService(
         process.env.TELEGRAM_BOT_TOKEN || '',
         process.env.TELEGRAM_GROUP_CHAT_ID || '',
@@ -268,9 +268,9 @@ Examples:
   }
 }
 
-let opts: options = { withBot: false }
-let args = process.argv.slice(2);
-for (let arg of args) {
+const opts: options = { withBot: false }
+const args = process.argv.slice(2);
+for (const arg of args) {
   if (arg == '--with-bot') {
     opts.withBot = true;
   }

@@ -1,19 +1,19 @@
-import { Database } from 'better-sqlite3';
-import { MonarchClient } from '../core/monarch-client';
-import { ProgramResult } from '../types/programs';
-import { DBTransaction } from '../types/monarch';
-import { round, getPreviousAnalysisResult } from './helpers';
+import { Database } from "better-sqlite3";
+import { MonarchClient } from "../core/monarch-client";
+import { ProgramResult } from "../types/programs";
+import { DBTransaction } from "../types/monarch";
+import { round, getPreviousAnalysisResult } from "./helpers";
 
 interface RecurringTransaction {
   id: string;
   merchant: string;
   amount: number;
-  frequency: 'daily' | 'weekly' | 'monthly' | 'yearly' | 'irregular';
+  frequency: "daily" | "weekly" | "monthly" | "yearly" | "irregular";
   lastSeen: string;
   occurrences: number;
   daysApart: number[] | null;
   category: string;
-  status: 'active' | 'missing';
+  status: "active" | "missing";
   isNew: boolean;
   confidence: number;
 }
@@ -38,7 +38,10 @@ interface RecurringTransactionsOutput {
 /**
  * Recurring Transactions: Detect subscriptions and recurring bills.
  */
-export async function run(db: Database, monarch: MonarchClient): Promise<ProgramResult> {
+export async function run(
+  db: Database,
+  _monarch: MonarchClient,
+): Promise<ProgramResult> {
   const timestamp = new Date().toISOString();
   const lookbackDays = 120;
 
@@ -46,14 +49,18 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
     // 1. Query last 120 days of transactions
     const lookbackDate = new Date();
     lookbackDate.setDate(lookbackDate.getDate() - lookbackDays);
-    const lookbackStr = lookbackDate.toISOString().split('T')[0];
+    const lookbackStr = lookbackDate.toISOString().split("T")[0];
 
-    const transactions = db.prepare(`
+    const transactions = db
+      .prepare(
+        `
       SELECT id, date, merchant, amount, category
       FROM transactions
       WHERE date >= ?
       ORDER BY date ASC
-    `).all(lookbackStr) as DBTransaction[];
+    `,
+      )
+      .all(lookbackStr) as DBTransaction[];
 
     // 2. Group by merchant and amount to find patterns
     const patterns = new Map<string, DBTransaction[]>();
@@ -68,7 +75,7 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
 
     // 3. Analyze patterns for periodicity
     const recurring: RecurringTransaction[] = [];
-    
+
     for (const [key, txs] of patterns) {
       if (txs.length < 2) continue; // Need at least 2 occurrences to see a pattern
 
@@ -80,43 +87,47 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
       // Calculate days apart
       const daysApart: number[] = [];
       for (let i = 1; i < txs.length; i++) {
-        const d1 = new Date(txs[i-1].date);
+        const d1 = new Date(txs[i - 1].date);
         const d2 = new Date(txs[i].date);
-        const diff = Math.round((d2.getTime() - d1.getTime()) / (1000 * 60 * 60 * 24));
+        const diff = Math.round(
+          (d2.getTime() - d1.getTime()) / (1000 * 60 * 60 * 24),
+        );
         daysApart.push(diff);
       }
 
       // Determine frequency
       const avgDays = daysApart.reduce((a, b) => a + b, 0) / daysApart.length;
-      let frequency: RecurringTransaction['frequency'] = 'irregular';
+      let frequency: RecurringTransaction["frequency"] = "irregular";
       let confidence = 0.5;
 
       if (avgDays >= 25 && avgDays <= 35) {
-        frequency = 'monthly';
-        confidence = daysApart.every(d => d >= 25 && d <= 35) ? 0.95 : 0.8;
+        frequency = "monthly";
+        confidence = daysApart.every((d) => d >= 25 && d <= 35) ? 0.95 : 0.8;
       } else if (avgDays >= 6 && avgDays <= 8) {
-        frequency = 'weekly';
-        confidence = daysApart.every(d => d >= 6 && d <= 8) ? 0.95 : 0.8;
+        frequency = "weekly";
+        confidence = daysApart.every((d) => d >= 6 && d <= 8) ? 0.95 : 0.8;
       } else if (avgDays >= 0.8 && avgDays <= 1.2) {
-        frequency = 'daily';
-        confidence = daysApart.every(d => d >= 0.8 && d <= 1.2) ? 0.95 : 0.8;
+        frequency = "daily";
+        confidence = daysApart.every((d) => d >= 0.8 && d <= 1.2) ? 0.95 : 0.8;
       } else if (avgDays >= 360 && avgDays <= 370) {
-        frequency = 'yearly';
+        frequency = "yearly";
         confidence = 0.9;
       }
 
-      if (frequency === 'irregular' && txs.length < 3) continue; // Skip irregular with few occurrences
+      if (frequency === "irregular" && txs.length < 3) continue; // Skip irregular with few occurrences
 
       // Basic status detection
       const lastSeenDate = new Date(lastSeen);
-      const daysSinceLast = Math.round((new Date().getTime() - lastSeenDate.getTime()) / (1000 * 60 * 60 * 24));
-      
-      let status: 'active' | 'missing' = 'active';
-      if (frequency === 'monthly' && daysSinceLast > 45) status = 'missing';
-      if (frequency === 'weekly' && daysSinceLast > 14) status = 'missing';
+      const daysSinceLast = Math.round(
+        (new Date().getTime() - lastSeenDate.getTime()) / (1000 * 60 * 60 * 24),
+      );
+
+      let status: "active" | "missing" = "active";
+      if (frequency === "monthly" && daysSinceLast > 45) status = "missing";
+      if (frequency === "weekly" && daysSinceLast > 14) status = "missing";
 
       recurring.push({
-        id: `rec_${key.replace(/\|/g, '_').replace(/\s+/g, '_')}`,
+        id: `rec_${key.replace(/\|/g, "_").replace(/\s+/g, "_")}`,
         merchant,
         amount,
         frequency,
@@ -126,29 +137,35 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
         category,
         status,
         isNew: txs.length === 2 && daysSinceLast < 45, // Rough heuristic
-        confidence
+        confidence,
       });
     }
 
     // 4. Find new and missing recurring from analysis_results history
-    const prevData = getPreviousAnalysisResult(db, 'recurring-transactions') as RecurringTransactionsOutput | null;
+    const prevData = getPreviousAnalysisResult(
+      db,
+      "recurring-transactions",
+    ) as RecurringTransactionsOutput | null;
 
     const newRecurring: RecurringTransaction[] = [];
     const missingRecurring: RecurringTransaction[] = [];
 
     if (prevData) {
-      const prevIds = new Set(prevData.recurring.map(r => r.id));
-      
+      const prevIds = new Set(prevData.recurring.map((r) => r.id));
+
       for (const r of recurring) {
-        if (!prevIds.has(r.id) && r.status === 'active' && r.confidence > 0.8) {
+        if (!prevIds.has(r.id) && r.status === "active" && r.confidence > 0.8) {
           r.isNew = true;
           newRecurring.push(r);
         }
       }
 
       for (const r of prevData.recurring) {
-        const current = recurring.find(curr => curr.id === r.id);
-        if (r.status === 'active' && (!current || current.status === 'missing')) {
+        const current = recurring.find((curr) => curr.id === r.id);
+        if (
+          r.status === "active" &&
+          (!current || current.status === "missing")
+        ) {
           missingRecurring.push(r);
         }
       }
@@ -161,50 +178,50 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
     let countMonthly = 0;
 
     for (const r of recurring) {
-      if (r.status === 'active') {
-        if (r.frequency === 'monthly') {
+      if (r.status === "active") {
+        if (r.frequency === "monthly") {
           totalMonthly += r.amount;
           countMonthly++;
-        } else if (r.frequency === 'weekly') {
-          totalMonthly += (r.amount * 4);
+        } else if (r.frequency === "weekly") {
+          totalMonthly += r.amount * 4;
           countWeekly++;
-        } else if (r.frequency === 'daily') {
-          totalMonthly += (r.amount * 30);
+        } else if (r.frequency === "daily") {
+          totalMonthly += r.amount * 30;
           countDaily++;
         }
       }
     }
 
     const output: RecurringTransactionsOutput = {
-      asOf: timestamp.split('T')[0],
+      asOf: timestamp.split("T")[0],
       lookbackDays,
       recurring: recurring.sort((a, b) => b.amount - a.amount),
       changes: {
         newRecurring,
-        missingRecurring
+        missingRecurring,
       },
       summary: {
         totalRecurringMonthly: round(totalMonthly),
-        countActive: recurring.filter(r => r.status === 'active').length,
+        countActive: recurring.filter((r) => r.status === "active").length,
         countDaily,
         countWeekly,
-        countMonthly
-      }
+        countMonthly,
+      },
     };
 
     return {
       success: true,
       timestamp,
-      program: 'recurring-transactions',
+      program: "recurring-transactions",
       data: output,
     };
   } catch (error) {
     return {
       success: false,
       timestamp,
-      program: 'recurring-transactions',
+      program: "recurring-transactions",
       data: {},
-      error: error instanceof Error ? error.message : 'Unknown error',
+      error: error instanceof Error ? error.message : "Unknown error",
     };
   }
 }

@@ -1,5 +1,5 @@
-import { Database } from 'better-sqlite3';
-import { MonarchClient } from '../core/monarch-client';
+import { Database } from "better-sqlite3";
+import { MonarchClient } from "../core/monarch-client";
 
 /**
  * Result of a single program execution.

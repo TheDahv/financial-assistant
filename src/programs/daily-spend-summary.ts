@@ -1,8 +1,7 @@
-import { Database } from 'better-sqlite3';
-import { MonarchClient } from '../core/monarch-client';
-import { ProgramResult } from '../types/programs';
-import { DBTransaction, DBTransactionAggregate } from '../types/monarch';
-import { round, getDaysAgo } from './helpers';
+import { Database } from "better-sqlite3";
+import { MonarchClient } from "../core/monarch-client";
+import { ProgramResult } from "../types/programs";
+import { round, getDaysAgo } from "./helpers";
 
 interface CategorySpend {
   name: string;
@@ -29,7 +28,10 @@ interface DailySpendSummaryOutput {
 /**
  * Summarizes previous day's spending by category.
  */
-export async function run(db: Database, monarch: MonarchClient): Promise<ProgramResult> {
+export async function run(
+  db: Database,
+  _monarch: MonarchClient,
+): Promise<ProgramResult> {
   const timestamp = new Date().toISOString();
 
   try {
@@ -42,9 +44,14 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
         `SELECT id, merchant, amount, category
          FROM transactions
          WHERE date = ?
-         ORDER BY amount DESC`
+         ORDER BY amount DESC`,
       )
-      .all(dateStr) as Array<{ id: string; merchant: string; amount: number; category: string }>;
+      .all(dateStr) as Array<{
+      id: string;
+      merchant: string;
+      amount: number;
+      category: string;
+    }>;
 
     if (transactions.length === 0) {
       const output: DailySpendSummaryOutput = {
@@ -62,7 +69,7 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
       return {
         success: true,
         timestamp,
-        program: 'daily-spend-summary',
+        program: "daily-spend-summary",
         data: output,
       };
     }
@@ -72,7 +79,7 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
     let totalSpent = 0;
 
     for (const tx of transactions) {
-      const category = tx.category || 'Uncategorized';
+      const category = tx.category || "Uncategorized";
       const amount = round(tx.amount);
 
       const current = categoryMap.get(category) || { spent: 0, count: 0 };
@@ -97,26 +104,36 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
     const topTx = transactions[0];
     const topTransaction = topTx
       ? {
-          merchant: topTx.merchant || 'Unknown',
+          merchant: topTx.merchant || "Unknown",
           amount: round(topTx.amount),
-          category: topTx.category || 'Uncategorized',
+          category: topTx.category || "Uncategorized",
         }
       : null;
 
     // Calculate daily average (past 30 days)
     const thirtyDaysAgo = getDaysAgo(30);
     const last30Days = db
-      .prepare(`SELECT SUM(amount) as total, COUNT(*) as count FROM transactions WHERE date >= ?`)
+      .prepare(
+        `SELECT SUM(amount) as total, COUNT(*) as count FROM transactions WHERE date >= ?`,
+      )
       .get(thirtyDaysAgo) as { total: number; count: number } | undefined;
-    const dailyAverage = last30Days && last30Days.count > 0 ? last30Days.total / last30Days.count : 0;
+    const dailyAverage =
+      last30Days && last30Days.count > 0
+        ? last30Days.total / last30Days.count
+        : 0;
 
     // Flag if any transaction is unusually large (>2x daily average)
     const hasLargeTransaction =
-      dailyAverage > 0 && transactions.some((tx) => round(tx.amount) > dailyAverage * 2);
+      dailyAverage > 0 &&
+      transactions.some((tx) => round(tx.amount) > dailyAverage * 2);
 
     // Flag if unusual category (not in top 5 most common categories)
-    const topCategories = new Set(byCategory.slice(0, 5).map((c) => c.name.toLowerCase()));
-    const hasUnusualCategory = byCategory.some((c) => !topCategories.has(c.name.toLowerCase()));
+    const topCategories = new Set(
+      byCategory.slice(0, 5).map((c) => c.name.toLowerCase()),
+    );
+    const hasUnusualCategory = byCategory.some(
+      (c) => !topCategories.has(c.name.toLowerCase()),
+    );
 
     const output: DailySpendSummaryOutput = {
       date: dateStr,
@@ -133,16 +150,16 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
     return {
       success: true,
       timestamp,
-      program: 'daily-spend-summary',
+      program: "daily-spend-summary",
       data: output,
     };
   } catch (error) {
     return {
       success: false,
       timestamp,
-      program: 'daily-spend-summary',
+      program: "daily-spend-summary",
       data: {},
-      error: error instanceof Error ? error.message : 'Unknown error',
+      error: error instanceof Error ? error.message : "Unknown error",
     };
   }
 }

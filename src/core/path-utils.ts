@@ -18,17 +18,19 @@
  */
 export function resolveProgramPath(scriptPath: string): string {
   if (!scriptPath) {
-    throw new Error('Script path cannot be empty');
+    throw new Error("Script path cannot be empty");
   }
 
-  if (!scriptPath.includes('src/programs/')) {
-    throw new Error(`Unexpected script path format: ${scriptPath}. Expected src/programs/...`);
+  if (!scriptPath.includes("src/programs/")) {
+    throw new Error(
+      `Unexpected script path format: ${scriptPath}. Expected src/programs/...`,
+    );
   }
 
   // Transform source path to compiled path
   const transformed = scriptPath
-    .replace(/^src\/programs\//, 'dist/programs/')
-    .replace(/\.ts$/, '.js');
+    .replace(/^src\/programs\//, "dist/programs/")
+    .replace(/\.ts$/, ".js");
 
   return transformed;
 }

@@ -1,8 +1,8 @@
-import Database from 'better-sqlite3';
-import { resolve } from 'path';
-import { existsSync, mkdirSync } from 'fs';
-import { dirname } from 'path';
-import { initializeSchema } from './schema';
+import Database from "better-sqlite3";
+import { resolve } from "path";
+import { existsSync, mkdirSync } from "fs";
+import { dirname } from "path";
+import { initializeSchema } from "./schema";
 
 export class DatabaseManager {
   private static instance: Database.Database | null = null;
@@ -17,7 +17,8 @@ export class DatabaseManager {
       return this.instance;
     }
 
-    const path = dbPath || process.env.DATABASE_PATH || './financial-assistant.db';
+    const path =
+      dbPath || process.env.DATABASE_PATH || "./financial-assistant.db";
     const absolutePath = resolve(path);
     const dbDir = dirname(absolutePath);
 
@@ -28,15 +29,18 @@ export class DatabaseManager {
     console.log(`Connecting to database at: ${absolutePath}`);
     try {
       this.instance = new Database(absolutePath, {
-        verbose: process.env.NODE_ENV === 'development' ? console.log : undefined,
+        verbose:
+          process.env.NODE_ENV === "development" ? console.log : undefined,
       });
     } catch (err) {
-      throw new Error(`Failed to connect to database at ${absolutePath}: ${err instanceof Error ? err.message : String(err)}`);
+      throw new Error(
+        `Failed to connect to database at ${absolutePath}: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
 
     // Enable WAL mode for better performance
-    this.instance.pragma('journal_mode = WAL');
-    this.instance.pragma('foreign_keys = ON');
+    this.instance.pragma("journal_mode = WAL");
+    this.instance.pragma("foreign_keys = ON");
 
     // Initialize the schema on first connect
     initializeSchema(this.instance);

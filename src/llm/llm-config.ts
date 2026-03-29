@@ -1,4 +1,4 @@
-import { ChatAnthropic } from '@langchain/anthropic';
+import { ChatAnthropic } from "@langchain/anthropic";
 
 /**
  * Centralized LLM configuration and model factory.
@@ -10,18 +10,20 @@ import { ChatAnthropic } from '@langchain/anthropic';
  * @param context - 'agent' for tool-calling (temperature=0), 'interpreter' for narrative generation (temperature=1)
  * @returns Configured ChatAnthropic model
  */
-export function createChatAnthropic(context: 'agent' | 'interpreter'): ChatAnthropic {
+export function createChatAnthropic(
+  context: "agent" | "interpreter",
+): ChatAnthropic {
   const apiKey = process.env.LLM_API_KEY;
   if (!apiKey) {
-    throw new Error('LLM_API_KEY environment variable is required');
+    throw new Error("LLM_API_KEY environment variable is required");
   }
 
-  const model = process.env.LLM_MODEL || 'claude-sonnet-4-6';
+  const model = process.env.LLM_MODEL || "claude-sonnet-4-6";
 
   return new ChatAnthropic({
     model,
     apiKey,
-    temperature: context === 'agent' ? 0 : 1,
+    temperature: context === "agent" ? 0 : 1,
     maxTokens: 1024,
     maxRetries: 2,
   });
@@ -47,7 +49,7 @@ export function extractTokenCount(response: any): number {
  * @returns Timeout in milliseconds (default 30000 = 30 seconds)
  */
 export function getLLMTimeout(): number {
-  return parseInt(process.env.LLM_TIMEOUT_MS || '30000');
+  return parseInt(process.env.LLM_TIMEOUT_MS || "30000");
 }
 
 /**
@@ -56,13 +58,19 @@ export function getLLMTimeout(): number {
  * @param timeoutMs - Timeout in milliseconds (uses getLLMTimeout() if not provided)
  * @returns Promise that rejects if timeout is exceeded
  */
-export function withTimeout<T>(promise: Promise<T>, timeoutMs?: number): Promise<T> {
+export function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs?: number,
+): Promise<T> {
   const timeout = timeoutMs || getLLMTimeout();
 
   return Promise.race([
     promise,
     new Promise<T>((_, reject) =>
-      setTimeout(() => reject(new Error(`LLM request timeout after ${timeout}ms`)), timeout)
+      setTimeout(
+        () => reject(new Error(`LLM request timeout after ${timeout}ms`)),
+        timeout,
+      ),
     ),
   ]);
 }

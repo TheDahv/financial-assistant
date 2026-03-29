@@ -9,6 +9,14 @@ import { join } from 'path';
 
 const logger = pino();
 
+const ANALYSIS_COMMANDS = {
+  DAILY_SPEND_SUMMARY: { id: 'daily-spend-summary', name: 'Daily Spend Summary', slash: '/daily' },
+  WEEKLY_CATEGORY_TOTALS: { id: 'weekly-category-totals', name: 'weekly-category-totals', slash: '/weekly' },
+  BUDGET_VARIANCE: { id: 'budget-variance', name: 'Budget Variance', slash: '/budget' },
+  NET_WORTH_SNAPSHOT: { id: 'net-worth-snapshot', name: 'Net Worth snapshot', slash: '/net-worth' },
+  RECURRING_TRANSACTIONS: { id: 'recurring-transactions', name: 'Recurring Transactions', slash: '/recurring' },
+}
+
 /**
  * TelegramBot wrapper: listens for messages, routes commands, manages pause state.
  */
@@ -116,20 +124,40 @@ export class TelegramBotService {
         case '/specs':
           await this.handleSpecs(chatId);
           break;
-        case '/daily':
-          await this.handleAnalysis(chatId, 'daily-spend-summary', 'Daily Spend Summary');
+        case ANALYSIS_COMMANDS.DAILY_SPEND_SUMMARY.slash:
+          await this.handleAnalysis(
+            chatId,
+            ANALYSIS_COMMANDS.DAILY_SPEND_SUMMARY.id,
+            ANALYSIS_COMMANDS.DAILY_SPEND_SUMMARY.name
+          );
           break;
-        case '/weekly':
-          await this.handleAnalysis(chatId, 'weekly-category-totals', 'Weekly Category Totals');
+        case ANALYSIS_COMMANDS.WEEKLY_CATEGORY_TOTALS.slash:
+          await this.handleAnalysis(
+            chatId,
+            ANALYSIS_COMMANDS.WEEKLY_CATEGORY_TOTALS.id,
+            ANALYSIS_COMMANDS.WEEKLY_CATEGORY_TOTALS.name
+          );
           break;
-        case '/budget':
-          await this.handleAnalysis(chatId, 'budget-variance', 'Budget Variance');
+        case ANALYSIS_COMMANDS.BUDGET_VARIANCE.slash:
+          await this.handleAnalysis(
+            chatId,
+            ANALYSIS_COMMANDS.BUDGET_VARIANCE.id,
+            ANALYSIS_COMMANDS.BUDGET_VARIANCE.name
+          );
           break;
-        case '/net-worth':
-          await this.handleAnalysis(chatId, 'net-worth-snapshot', 'Net Worth Snapshot');
+        case ANALYSIS_COMMANDS.NET_WORTH_SNAPSHOT.slash:
+          await this.handleAnalysis(
+            chatId,
+            ANALYSIS_COMMANDS.NET_WORTH_SNAPSHOT.id,
+            ANALYSIS_COMMANDS.NET_WORTH_SNAPSHOT.name
+          );
           break;
-        case '/recurring':
-          await this.handleAnalysis(chatId, 'recurring-transactions', 'Recurring Transactions');
+        case ANALYSIS_COMMANDS.RECURRING_TRANSACTIONS.slash:
+          await this.handleAnalysis(
+            chatId,
+            ANALYSIS_COMMANDS.RECURRING_TRANSACTIONS.id,
+            ANALYSIS_COMMANDS.RECURRING_TRANSACTIONS.name
+          );
           break;
         default:
           await this.bot.sendMessage(chatId, `❓ Unknown command: ${command}`);

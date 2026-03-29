@@ -12,6 +12,8 @@ import pino from 'pino';
 import { resolveProgramPath } from '../core/path-utils';
 
 const logger = pino();
+const CRON_TZ = 'America/Los_Angeles';
+const MONARCH_SYNC_TASK = 'monarch-sync';
 
 /**
  * JobRunner: Manages cron scheduling and execution of analysis programs.
@@ -100,21 +102,16 @@ export class JobRunner {
   async start(): Promise<void> {
     logger.info('JobRunner starting...');
 
-    // Sync fresh data from Monarch before running any analysis programs
-    try {
-      logger.info('Syncing Monarch data...');
-      const syncService = new SyncService(this.monarch, this.db);
-      const stats = await syncService.performSync();
-      logger.info(
-        { accounts: stats.accountsProcessed, added: stats.transactionsAdded, pruned: stats.transactionsPruned },
-        'Data sync completed'
-      );
-    } catch (err) {
-      logger.error(
-        { error: err instanceof Error ? err.message : String(err) },
-        'Sync failed (continuing with existing data)'
-      );
-    }
+    // Set up hourly Monarch syncs
+    logger.info('Setting up Monarch data sync...');
+    const syncService = new SyncService(this.monarch, this.db);
+    const monarchSyncTask = cron.schedule(
+      '0 * * * *',
+      () => syncService.performSync().catch((_err) => { /* SyncService logs its own errors  */ }),
+      { timezone: CRON_TZ }
+    )
+    this.tasks.set(MONARCH_SYNC_TASK, monarchSyncTask);
+    logger.info('Monarch sync scheduled');
 
     const entries = this.db
       .prepare('SELECT * FROM program_registry WHERE enabled = 1')
@@ -137,7 +134,7 @@ export class JobRunner {
       // Schedule recurring runs
       for (const entry of entries) {
         const task = cron.schedule(entry.cron_schedule, () => this.runProgram(entry.name), {
-          timezone: 'America/Chicago',
+          timezone: CRON_TZ,
         });
         this.tasks.set(entry.name, task);
         logger.info({ program: entry.name, cron: entry.cron_schedule }, 'Program scheduled');
@@ -151,7 +148,7 @@ export class JobRunner {
       '0 9 * * *',
       () => this.pushAnalysis('daily-spend-summary', 'Daily Spend Summary')
         .catch((err) => logger.error({ error: err instanceof Error ? err.message : String(err) }, 'Daily push failed')),
-      { timezone: 'America/Chicago' }
+      { timezone: CRON_TZ }
     );
     this.tasks.set('push:daily-spend-summary', dailyPushTask);
     logger.info({ cron: '0 9 * * *' }, 'Daily push notification scheduled');
@@ -161,7 +158,7 @@ export class JobRunner {
       '0 10 * * *',
       () => this.pushAnalysis('net-worth-snapshot', 'Net Worth Snapshot')
         .catch((err) => logger.error({ error: err instanceof Error ? err.message : String(err) }, 'Net worth push failed')),
-      { timezone: 'America/Chicago' }
+      { timezone: CRON_TZ }
     );
     this.tasks.set('push:net-worth-snapshot', netWorthPushTask);
     logger.info({ cron: '0 10 * * *' }, 'Net worth push notification scheduled');
@@ -171,7 +168,7 @@ export class JobRunner {
       '0 19 * * 0',
       () => this.pushAnalysis('weekly-category-totals', 'Weekly Category Totals')
         .catch((err) => logger.error({ error: err instanceof Error ? err.message : String(err) }, 'Weekly push failed')),
-      { timezone: 'America/Chicago' }
+      { timezone: CRON_TZ }
     );
     this.tasks.set('push:weekly-category-totals', weeklyPushTask);
     logger.info({ cron: '0 19 * * 0' }, 'Weekly push notification scheduled');
@@ -181,7 +178,7 @@ export class JobRunner {
       '0 12 1 * *',
       () => this.pushAnalysis('monthly-category-trends', 'Monthly Category Trends')
         .catch((err) => logger.error({ error: err instanceof Error ? err.message : String(err) }, 'Monthly trends push failed')),
-      { timezone: 'America/Chicago' }
+      { timezone: CRON_TZ }
     );
     this.tasks.set('push:monthly-category-trends', monthlyTrendsPushTask);
     logger.info({ cron: '0 12 1 * *' }, 'Monthly trends push notification scheduled');
@@ -191,7 +188,7 @@ export class JobRunner {
       '0 13 1 * *',
       () => this.pushAnalysis('recurring-transactions', 'Recurring Transactions')
         .catch((err) => logger.error({ error: err instanceof Error ? err.message : String(err) }, 'Recurring transactions push failed')),
-      { timezone: 'America/Chicago' }
+      { timezone: CRON_TZ }
     );
     this.tasks.set('push:recurring-transactions', recurringPushTask);
     logger.info({ cron: '0 13 1 * *' }, 'Recurring transactions push notification scheduled');

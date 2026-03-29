@@ -20,16 +20,15 @@ export class InterpretationAgent {
 
   constructor(db?: Database) {
     this.db = db || DatabaseManager.getInstance();
-    
     // Initialize LLM model using centralized config
     this.model = createChatAnthropic('interpreter');
 
-    // Read AGENTS.md once at construction
+    // Read SYSTEM.md once at construction
     try {
-      this.agentsMdContent = readFileSync(resolve('AGENTS.md'), 'utf-8');
+      this.agentsMdContent = readFileSync(resolve('SYSTEM.md'), 'utf-8');
     } catch (err) {
-      logger.error('AGENTS.md not found at repository root');
-      throw new Error('AGENTS.md is required at repository root');
+      logger.error('SYSTEM.md not found at repository root');
+      throw new Error('SYSTEM.md is required at repository root');
     }
   }
 

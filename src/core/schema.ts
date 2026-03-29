@@ -48,10 +48,11 @@ export function initializeSchema(db: Database): void {
       CREATE TABLE IF NOT EXISTS budgets (
         id TEXT PRIMARY KEY,
         category TEXT NOT NULL,
-        limit_amount REAL NOT NULL,
+        total REAL NOT NULL,
+        actual REAL NOT NULL,
+        remaining REAL NOT NULL,
         period TEXT DEFAULT 'monthly',
-        start_date TEXT,
-        synced_at TEXT NOT NULL,
+        last_synced TEXT NOT NULL,
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
       )

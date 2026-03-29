@@ -1,8 +1,8 @@
-import { Database } from 'better-sqlite3';
-import { MonarchClient } from '../core/monarch-client';
-import { ProgramResult } from '../types/programs';
-import { MonarchBudget, DBTransactionAggregate } from '../types/monarch';
-import { round, formatDate, getMonthStart, calculateVariance } from './helpers';
+import { Database } from "better-sqlite3";
+import { MonarchClient } from "../core/monarch-client";
+import { ProgramResult } from "../types/programs";
+import { DBBudget } from "../types/monarch";
+import { round, formatDate } from "./helpers";
 
 interface CategoryBudgetVariance {
   name: string;
@@ -31,132 +31,72 @@ interface BudgetVarianceOutput {
 /**
  * Analyzes monthly budget performance: MTD spend vs. budget per category.
  */
-export async function run(db: Database, monarch: MonarchClient): Promise<ProgramResult> {
+export async function run(
+  db: Database,
+  _monarch: MonarchClient,
+): Promise<ProgramResult> {
   const timestamp = new Date().toISOString();
+  const today = new Date();
+  const month =
+    today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0");
+  const asOf = formatDate(today);
+  const budgets = db
+    .prepare(
+      `SELECT id, category, total, actual, remaining, last_synced, updated_at
+       FROM budgets
+       WHERE category <> 'Income'
+       ORDER BY total DESC
+        `,
+    )
+    .all() as DBBudget[];
 
-  try {
-    // Get today's date and month boundaries
-    const today = new Date();
-    const month = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0');
-    const asOf = formatDate(today);
+  // Calculate days into month
+  const daysInMonth = new Date(
+    today.getFullYear(),
+    today.getMonth() + 1,
+    0,
+  ).getDate();
+  const daysIntoMonth = today.getDate();
 
-    // Calculate days into month
-    const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
-    const daysIntoMonth = today.getDate();
+  const categories: CategoryBudgetVariance[] = budgets.map((b) => ({
+    name: b.category,
+    budget: b.total,
+    spent: b.actual,
+    remaining: b.remaining,
+    variance: ((b.actual - b.total) / b.total) * 100,
+    paceToLimit: b.actual / (b.total * (daysIntoMonth / daysInMonth)),
+    onTrack: b.actual <= b.total,
+  }));
 
-    // Fetch budgets from Monarch
-    const budgetsResponse = await monarch.getBudgets();
-    const budgets = Array.isArray(budgetsResponse) ? budgetsResponse : [];
-    const budgetMap = new Map<string, number>();
+  const totalRemaining = categories.reduce(
+    (val, { remaining }) => val + remaining,
+    0,
+  );
+  const totalBudget = categories.reduce((val, { budget }) => val + budget, 0);
+  const totalSpent = categories.reduce((val, { spent }) => val + spent, 0);
+  const categoriesOnTrack = categories.filter(({ onTrack }) => onTrack).length;
+  const categoriesOverBudget = categories.filter(
+    ({ onTrack }) => !onTrack,
+  ).length;
 
-    for (const budget of budgets as MonarchBudget[]) {
-      const categoryName = budget.category?.name || 'Uncategorized';
-      budgetMap.set(categoryName.toLowerCase(), budget.limitAmount || 0);
-    }
+  const output: BudgetVarianceOutput = {
+    month,
+    asOf,
+    daysIntoMonth,
+    categories,
+    summary: {
+      totalBudget: round(totalBudget),
+      totalSpent: round(totalSpent),
+      totalRemaining: round(totalRemaining),
+      categoriesOnTrack,
+      categoriesOverBudget,
+    },
+  };
 
-    // Query MTD transactions from database
-    const monthStart = getMonthStart();
-    const mtdTransactions = db
-      .prepare(
-        `SELECT category, SUM(amount) as total, COUNT(*) as count
-         FROM transactions
-         WHERE date >= ? AND date <= ?
-         GROUP BY category`
-      )
-      .all(monthStart, asOf) as DBTransactionAggregate[];
-
-    // Build category analysis
-    const categoryMap = new Map<string, CategoryBudgetVariance>();
-    let totalBudget = 0;
-    let totalSpent = 0;
-
-    // Add all transactions
-    for (const tx of mtdTransactions) {
-      const categoryName = tx.category || 'Uncategorized';
-      const categoryLower = categoryName.toLowerCase();
-      const spent = round(tx.total);
-
-      const budget = budgetMap.get(categoryLower) || 0;
-      const remaining = budget - spent;
-      const variance = calculateVariance(spent, budget);
-      const paceToLimit = budget > 0 ? spent / (budget * (daysIntoMonth / daysInMonth)) : 0;
-      const onTrack = paceToLimit <= 1.0;
-
-      categoryMap.set(categoryName, {
-        name: categoryName,
-        budget,
-        spent,
-        remaining,
-        variance,
-        paceToLimit: round(paceToLimit),
-        onTrack,
-      });
-
-      totalBudget += budget;
-      totalSpent += spent;
-    }
-
-    // Add categories with budgets but no transactions
-    for (const [categoryLower, budget] of budgetMap) {
-      if (!categoryMap.has(categoryLower)) {
-        // Find original case from monarch
-        let original = categoryLower;
-        for (const b of budgets as MonarchBudget[]) {
-          const bCategoryName = (b.category?.name || 'Uncategorized').toLowerCase();
-          if (bCategoryName === categoryLower) {
-            original = b.category?.name || 'Uncategorized';
-            break;
-          }
-        }
-
-        categoryMap.set(original, {
-          name: original,
-          budget,
-          spent: 0,
-          remaining: budget,
-          variance: -100,
-          paceToLimit: 0,
-          onTrack: true,
-        });
-
-        totalBudget += budget;
-      }
-    }
-
-    // Sort by budget (descending)
-    const categories = Array.from(categoryMap.values()).sort((a, b) => b.budget - a.budget);
-
-    const totalRemaining = totalBudget - totalSpent;
-    const categoriesOnTrack = categories.filter((c) => c.onTrack).length;
-    const categoriesOverBudget = categories.filter((c) => !c.onTrack).length;
-
-    const output: BudgetVarianceOutput = {
-      month,
-      asOf,
-      daysIntoMonth,
-      categories,
-      summary: {
-        totalBudget: round(totalBudget),
-        totalSpent: round(totalSpent),
-        totalRemaining: round(totalRemaining),
-        categoriesOnTrack,
-        categoriesOverBudget,
-      },
-    };
-
-    return {
-      success: true,
-      timestamp,
-      program: 'budget-variance',
-      data: output,
-    };
-  } catch (error) {
-    return {
-      success: false,
-      timestamp,
-      program: 'budget-variance',
-      data: {},
-      error: error instanceof Error ? error.message : 'Unknown error',
-    };
-  }
+  return {
+    success: true,
+    timestamp,
+    program: "budget-variance",
+    data: output,
+  };
 }

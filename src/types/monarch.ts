@@ -30,6 +30,24 @@ export interface MonarchCategory {
   parent?: MonarchCategory;
 }
 
+export interface MonarchCategoryGroupMonthlyAmount {
+  categoryGroup: {
+    id: string;
+  }
+  monthlyAmounts: {
+    month: string;
+    plannedCashFlowAmount: number;
+    actualAmount: number;
+    remainingAmount: number;
+  }[]
+}
+
+export interface MonarchCategoryGroup {
+  id: string;
+  name: string;
+  updatedAt: string;
+}
+
 export interface MonarchAccount {
   id: string;
   displayName: string;
@@ -73,4 +91,14 @@ export interface DBTransactionAggregate {
   category: string;
   total: number;
   count: number;
+}
+
+export interface DBBudget {
+  id: string;
+  category: string;
+  total: number;
+  actual: number;
+  remaining: number;
+  lastSynced: string;
+  updated: string;
 }

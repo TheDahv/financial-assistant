@@ -1,7 +1,11 @@
 import { Database } from 'better-sqlite3';
 import { MonarchClient } from './monarch-client';
 import { DatabaseManager } from './database';
-import { MonarchTransaction } from '../types/monarch';
+import {
+  MonarchCategoryGroupMonthlyAmount,
+  MonarchTransaction,
+  MonarchCategoryGroup
+} from '../types/monarch';
 
 export interface SyncStats {
   accountsProcessed: number;
@@ -58,6 +62,13 @@ export class SyncService {
       stats.transactionsPruned = this.pruneOldTransactions(90);
 
       stats.endTime = new Date();
+
+      // 4. Sync Budgets
+      const budgetsResponse = await this.monarch.getBudgets();
+      this.upsertBudgets(
+        budgetsResponse.categoryGroups,
+        budgetsResponse.budgetData.monthlyAmountsByCategoryGroup
+      );
 
       // Record successful sync in bot_state
       this.db.prepare(`
@@ -153,6 +164,42 @@ export class SyncService {
 
     transaction(transactions);
     return { added, skipped };
+  }
+
+  private upsertBudgets(categoryGroups: MonarchCategoryGroup[], budgets: MonarchCategoryGroupMonthlyAmount[]): void {
+    const metadata: { [key: string]: MonarchCategoryGroup } = {};
+    for (const group of categoryGroups) {
+      metadata[group.id] = group;
+    }
+
+    const upsertStmt = this.db.prepare(`
+      INSERT INTO budgets (id, category, total, actual, remaining, period, last_synced, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        category = excluded.category,
+        total = excluded.total,
+        actual = excluded.actual,
+        remaining = excluded.remaining,
+        last_synced = CURRENT_TIMESTAMP,
+        updated_at = excluded.updated_at
+    `);
+
+    const transaction = this.db.transaction((budgets: MonarchCategoryGroupMonthlyAmount[]) => {
+      for (const b of budgets) {
+        let latest = b.monthlyAmounts.sort((a, b) => a.month > b.month ? -1 : 1)[0];
+        upsertStmt.run(
+          b.categoryGroup.id,
+          metadata[b.categoryGroup.id].name,
+          latest.plannedCashFlowAmount,
+          latest.actualAmount,
+          latest.remainingAmount,
+          new Date().toISOString(),
+          metadata[b.categoryGroup.id].updatedAt
+        );
+      }
+    });
+
+    transaction(budgets);
   }
 
   /**

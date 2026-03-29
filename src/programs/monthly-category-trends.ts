@@ -40,6 +40,7 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
     }
 
     // 2. Fetch budgets for context
+    // TODO Read from database snapshot instead
     const budgetsResponse = await monarch.getBudgets();
     const budgets = Array.isArray(budgetsResponse) ? (budgetsResponse as MonarchBudget[]) : [];
     const budgetMap = new Map<string, number>();
@@ -82,17 +83,17 @@ export async function run(db: Database, monarch: MonarchClient): Promise<Program
 
     for (const [name, totals] of categoryMonthMap) {
       const budget = budgetMap.get(name.toLowerCase()) || 0;
-      
+
       // Calculate month-over-month changes
       const momChange: number[] = [];
       for (let i = 1; i < totals.length; i++) {
-        momChange.push(round(totals[i] - totals[i-1]));
+        momChange.push(round(totals[i] - totals[i - 1]));
       }
 
       // Calculate trend and percentage
       const totalChange = totals[2] - totals[0];
       const momPercentage = calculateVariance(totals[2], totals[0]);
-      
+
       let trend: 'increasing' | 'decreasing' | 'stable' = 'stable';
       if (momPercentage > 10) trend = 'increasing';
       else if (momPercentage < -10) trend = 'decreasing';

@@ -58,13 +58,33 @@ All state persists to SQLite. Key tables:
 
 See [specs/data-design.md](specs/data-design.md) for complete schema.
 
+## Tools and Tool Pattern
+
+The agent has access to two types of tools:
+
+### Analysis Program Tools
+Pre-built analysis programs that produce structured results. Each program:
+- Runs deterministically (no LLM calls, pure computation)
+- Returns JSON results (category totals, budget variance, etc.)
+- Has a corresponding MCP tool definition in `mcp/tools/[name].json`
+- Example: `budget_variance`, `daily_spend`, `weekly_category_totals`
+
+### Database Query Tool
+`query_database` — Run read-only SELECT queries against the SQLite schema. Use this for ad hoc questions not covered by pre-built programs.
+
+**Security:** Queries are validated to prevent write operations (INSERT, UPDATE, DELETE, DROP, etc.). Query execution is limited to 5 seconds with a 1000-row result limit and 10MB response cap. Error messages are sanitized to prevent schema leakage.
+
+**Usage:** Provide a SELECT query; the tool returns JSON with the result set. See [SYSTEM.md Database Schema](SYSTEM.md#database-schema) for table structures, column types, and enum values.
+
 ## LLM System Prompt for Runtime Calls
 
 When the bot invokes the LLM at runtime (interpretation, user queries, question log analysis), it uses the following system prompt structure:
 
 **Role:** "You are a household financial assistant running on a Mac Mini home server. You help track spending, monitor budgets, and understand financial patterns. All data is local; there is no cloud storage or third-party sharing."
 
-**Tools:** Available MCP tools include budget_variance, daily_spend, weekly_category_totals, net_worth, recurring_transactions.
+**Tools:**
+- Analysis programs: `budget_variance`, `daily_spend`, `weekly_category_totals`, `net_worth`, `recurring_transactions`
+- Database tool: `query_database` (read-only SELECT queries)
 
 **Constraints:**
 
@@ -72,11 +92,12 @@ When the bot invokes the LLM at runtime (interpretation, user queries, question 
 - Be direct and practical; avoid hedging
 - No financial advice; stick to facts and trends
 - Brief narratives for interpretation (3–6 lines)
+- Only use `query_database` for SELECT queries; write operations are forbidden
 - Check pause state before proceeding
 - Daily token ceiling (~30,000) is enforced by the application layer
 - Data never leaves the home server
 
-For detailed tool descriptions and invocation rules, see [SYSTEM.md](SYSTEM.md) Pull Mode and Push Mode sections.
+For detailed tool descriptions and invocation rules, see [SYSTEM.md](SYSTEM.md) Pull Mode and Database Schema sections.
 
 ## Task State Management
 

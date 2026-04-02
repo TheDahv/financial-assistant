@@ -77,7 +77,7 @@ async function main(): Promise<void> {
 
     // 5. Initialize agent executor (for natural language queries)
     logger.info("Initializing agent executor...");
-    const agentExecutor = new AgentExecutor(monarch, jobRunner, db);
+    const agentExecutor = new AgentExecutor(monarch, db);
 
     // 6. Initialize Telegram bot
     logger.info("Initializing Telegram bot...");

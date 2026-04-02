@@ -228,9 +228,16 @@ describe("daily-spend-summary", () => {
 });
 ```
 
-## Writing MCP Tools
+## Tools: Pattern and Implementation
 
-### Tool Definition
+### Tools Overview
+
+The agent has access to tools in two categories:
+
+1. **Analysis Program Tools:** Defined via JSON in `mcp/tools/[name].json`, bound to analysis programs in `src/programs/`
+2. **Programmatic Tools:** Created directly as Langchain `StructuredTool` instances in `src/mcp/tools/[name].ts`
+
+### Analysis Program Tools (JSON-Based)
 
 Each analysis program needs a corresponding MCP tool definition at `mcp/tools/[name].json`:
 
@@ -248,12 +255,9 @@ Each analysis program needs a corresponding MCP tool definition at `mcp/tools/[n
 
 The `name` field must match the tool name. The `description` tells the LLM when to invoke this tool.
 
-### Tool Binding
-
-At runtime, the bot loads tool definitions and binds them to analysis program execution:
+At runtime, the bot loads tool definitions and binds them to analysis program execution via `src/routing/tool-wrapper.ts`:
 
 ```typescript
-// src/routing/tool-wrapper.ts
 import { Tool } from "langchain/agents";
 import { run as runDailySpend } from "../programs/daily-spend-summary";
 
@@ -278,6 +282,121 @@ function createToolWrapper(
   };
 }
 ```
+
+### Programmatic Tools (TypeScript-Based)
+
+For tools that don't wrap an analysis program, create a tool directly as a Langchain `StructuredTool` in `src/mcp/tools/[name].ts`:
+
+```typescript
+import { Database } from "better-sqlite3";
+import { tool } from "@langchain/core/tools";
+import { z } from "zod";
+
+export function createMyCustomTool(db: Database) {
+  return tool(
+    async ({ param1, param2 }) => {
+      // Your tool logic here
+      const result = db.prepare("SELECT ...").all();
+      return JSON.stringify({ result }, null, 2);
+    },
+    {
+      name: "my_custom_tool",
+      description: "What this tool does and when to use it",
+      schema: z.object({
+        param1: z.string().describe("Description of param1"),
+        param2: z.string().describe("Description of param2"),
+      }),
+    }
+  );
+}
+```
+
+**Key points:**
+- Use `@langchain/core/tools` `tool()` function, not class-based `StructuredTool`
+- Accept `Database` instance in factory function for dependency injection
+- Return a Langchain `StructuredTool` (created by `tool()`)
+- Use Zod schema for input validation and LLM descriptions
+- Make tools async where possible
+- Return JSON strings (no plain objects)
+
+### Registering Tools at Runtime
+
+Tools are registered in `src/routing/agent-executor.ts`:
+
+```typescript
+private loadTools(): void {
+  const loadedTools: StructuredTool[] = [];
+
+  // 1. Load JSON-based MCP tools from mcp/tools/*.json
+  const toolsDir = join(process.cwd(), "mcp", "tools");
+  const files = readdirSync(toolsDir).filter((f) => f.endsWith(".json"));
+
+  for (const file of files) {
+    const toolDef = JSON.parse(readFileSync(join(toolsDir, file), "utf-8"));
+    const tool = createToolWrapper(toolDef, this.db, this.monarch);
+    loadedTools.push(tool);
+  }
+
+  // 2. Add programmatic tools
+  const queryTool = createQueryDatabaseTool(this.db);
+  loadedTools.push(queryTool);
+
+  this.tools = loadedTools;
+}
+```
+
+All tools are then bound to the LLM:
+
+```typescript
+const modelWithTools = this.model.bindTools(this.tools);
+const response = await modelWithTools.invoke(messages);
+```
+
+### Example: Query Database Tool
+
+The `query_database` tool allows the LLM to run ad hoc read-only queries:
+
+```typescript
+// src/mcp/tools/run-query.ts
+export function createQueryDatabaseTool(db: Database) {
+  return tool(
+    async ({ sql }) => {
+      // Validate SQL (SELECT only, no write operations)
+      validateSelectOnly(sql);
+
+      // Execute with timeout and result limits
+      const result = await withTimeout(
+        Promise.resolve(db.prepare(sql).all()),
+        5000 // 5 second timeout
+      );
+
+      // Enforce limits: max 1000 rows, 10MB response
+      if (result.length > 1000) {
+        result = result.slice(0, 1000);
+      }
+
+      return JSON.stringify(
+        { result, rows: result.length },
+        null,
+        2
+      );
+    },
+    {
+      name: "query_database",
+      description: "Run read-only SELECT queries. See SYSTEM.md for schema.",
+      schema: z.object({
+        sql: z.string().describe("SELECT query"),
+      }),
+    }
+  );
+}
+```
+
+**Security:** Query validation prevents:
+- Write operations (INSERT, UPDATE, DELETE, DROP, CREATE, ALTER)
+- PRAGMA injection (e.g., `PRAGMA query_only = OFF`)
+- Resource exhaustion (5s timeout, 1000-row limit, 10MB size limit)
+- Schema leakage (sanitized error messages)
 
 ## Security Guidelines
 
@@ -1129,7 +1248,7 @@ expect(repo).toHaveProperty("insert");
 
 ## Extending the System
 
-### Adding a New Analysis Program
+### Adding a New Analysis Program (with MCP Tool)
 
 1. Write the program in `src/programs/[name].ts` (must match the contract)
 2. Write unit tests in `src/programs/__tests__/[name].test.ts`
@@ -1137,7 +1256,47 @@ expect(repo).toHaveProperty("insert");
 4. Register the program: `npm run register-program -- ...`
 5. Update AGENTS.md if needed (add to tool list)
 
-### Adding a New MCP Tool
+### Adding a Programmatic Tool (Direct Implementation)
+
+For tools that don't wrap an analysis program (like `query_database`):
+
+1. Create the tool file at `src/mcp/tools/[name].ts`
+2. Export a factory function: `export function create[Name]Tool(db: Database)`
+3. Return a Langchain `StructuredTool` created via `tool()`
+4. Register it in `src/routing/agent-executor.ts::loadTools()`
+5. Add Zod schema for input validation
+6. Add comprehensive error handling and limits (timeout, result size, etc.)
+7. Document usage in AGENTS.md and SYSTEM.md
+8. Write unit tests in `src/mcp/tools/__tests__/[name].test.ts`
+
+**Example:**
+
+```typescript
+// src/mcp/tools/my-tool.ts
+export function createMyTool(db: Database) {
+  return tool(
+    async ({ param }) => { /* logic */ },
+    {
+      name: "my_tool",
+      description: "...",
+      schema: z.object({ param: z.string() }),
+    }
+  );
+}
+
+// src/routing/agent-executor.ts
+private loadTools(): void {
+  const loadedTools: StructuredTool[] = [];
+  // ... load JSON tools ...
+  const myTool = createMyTool(this.db);
+  loadedTools.push(myTool);
+  this.tools = loadedTools;
+}
+```
+
+### Adding a New MCP Tool (Legacy JSON-Based)
+
+For simple analysis programs only:
 
 1. Write the tool definition at `mcp/tools/[name].json`
 2. Bind it at startup in `src/routing/tool-wrapper.ts`

@@ -1,7 +1,6 @@
 import { Database } from "better-sqlite3";
 import { DatabaseManager } from "../core/database";
 import { MonarchClient } from "../core/monarch-client";
-import { JobRunner } from "../scheduler/job-runner";
 import { readFileSync, readdirSync } from "fs";
 import { resolve, join } from "path";
 import { ChatAnthropic } from "@langchain/anthropic";
@@ -16,6 +15,7 @@ import { StructuredTool } from "@langchain/core/tools";
 import { createToolWrapper, MCPToolDefinition } from "./tool-wrapper";
 import { createChatAnthropic, withTimeout } from "../core/llm-config";
 import { extractTokenCount } from "../llm/token-counter";
+import { createQueryDatabaseTool } from "../mcp/tools/run-query";
 import pino from "pino";
 
 const logger = pino();
@@ -27,7 +27,6 @@ const logger = pino();
 export class AgentExecutor {
   private db: Database;
   private monarch: MonarchClient;
-  private jobRunner: JobRunner;
   private model: ChatAnthropic;
   private systemPrompt: string;
   private toolDefinitions: Map<string, MCPToolDefinition> = new Map();
@@ -35,10 +34,9 @@ export class AgentExecutor {
   private conversationHistories: Map<string, Array<BaseMessage>> = new Map();
   private readonly MAX_HISTORY = 20;
 
-  constructor(monarch: MonarchClient, jobRunner: JobRunner, db?: Database) {
+  constructor(monarch: MonarchClient, db?: Database) {
     this.db = db || DatabaseManager.getInstance();
     this.monarch = monarch;
-    this.jobRunner = jobRunner;
 
     // Initialize LLM model using centralized config
     this.model = createChatAnthropic("agent");
@@ -94,6 +92,10 @@ export class AgentExecutor {
         );
       }
     }
+
+    // Add non-program tools
+    const queryTool = createQueryDatabaseTool(this.db);
+    loadedTools.push(queryTool);
 
     this.tools = loadedTools;
   }

@@ -1,41 +1,46 @@
-import 'dotenv/config';
-import repl from 'repl';
-import { DatabaseManager } from '../src/core/database';
-import { InterpretationAgent } from '../src/interpretation/interpreter';
-import { JobRunner } from '../src/scheduler/job-runner';
-import { MonarchClient, type MonarchAuthConfig } from '../src/core/monarch-client';
-import { SyncService } from '../src/core/sync';
-import { TelegramBotService } from '../src/bot/telegram';
-import { createChatAnthropic, withTimeout } from '../src/core/llm-config';
-import pino from 'pino';
-import { AgentExecutor } from '../src/routing/agent-executor';
+import "dotenv/config";
+import repl from "repl";
+import { DatabaseManager } from "../src/core/database";
+import { InterpretationAgent } from "../src/interpretation/interpreter";
+import { JobRunner } from "../src/scheduler/job-runner";
+import {
+  MonarchClient,
+  type MonarchAuthConfig,
+} from "../src/core/monarch-client";
+import { SyncService } from "../src/core/sync";
+import { TelegramBotService } from "../src/bot/telegram";
+import { createChatAnthropic, withTimeout } from "../src/core/llm-config";
+import pino from "pino";
+import { AgentExecutor } from "../src/routing/agent-executor";
 
 const logger = pino();
 
 interface options {
-  withBot: boolean
+  withBot: boolean;
 }
 
 async function startRepl(opts: options): Promise<void> {
   try {
-    console.log('\n🚀 Financial Assistant REPL');
-    console.log('============================\n');
+    console.log("\n🚀 Financial Assistant REPL");
+    console.log("============================\n");
 
     // === Initialize Core Services ===
 
     // 1. Database (singleton)
     const db = DatabaseManager.getInstance();
-    logger.info('Database initialized');
+    logger.info("Database initialized");
 
     // 2. Monarch Client
     const monarchConfig: MonarchAuthConfig = {
-      email: process.env.MONARCH_EMAIL || '',
+      email: process.env.MONARCH_EMAIL || "",
       password: process.env.MONARCH_PASSWORD,
       mfaSecretKey: process.env.MONARCH_MFA_SECRET_KEY,
     };
 
     if (!monarchConfig.email) {
-      logger.warn('MONARCH_EMAIL not set; MonarchClient instance will not be initialized');
+      logger.warn(
+        "MONARCH_EMAIL not set; MonarchClient instance will not be initialized",
+      );
     }
 
     let monarch: MonarchClient | null = null;
@@ -43,45 +48,47 @@ async function startRepl(opts: options): Promise<void> {
       try {
         monarch = new MonarchClient(monarchConfig);
         await monarch.initialize();
-        logger.info('Monarch client initialized');
+        logger.info("Monarch client initialized");
       } catch (err) {
         logger.warn(
           { error: err instanceof Error ? err.message : String(err) },
-          'Monarch initialization failed (REPL will continue without it)'
+          "Monarch initialization failed (REPL will continue without it)",
         );
       }
     }
 
     // 3. Interpretation Agent
     const interpreter = new InterpretationAgent(db);
-    logger.info('Interpretation agent initialized');
+    logger.info("Interpretation agent initialized");
 
     // 4. Sync Service (requires Monarch)
     let syncService: SyncService | null = null;
     if (monarch) {
       syncService = new SyncService(monarch, db);
-      logger.info('Sync service initialized');
+      logger.info("Sync service initialized");
     }
 
     // 5. Job Runner (requires Monarch and Interpreter)
     let jobRunner: JobRunner | null = null;
     if (monarch) {
       jobRunner = new JobRunner(monarch, interpreter, db);
-      logger.info('Job runner initialized');
+      logger.info("Job runner initialized");
     }
 
     // 6. Telegram bot
     let bot: TelegramBotService | null = null;
     if (opts.withBot && db && monarch && jobRunner) {
-      logger.info('Telegram bot requested')
-      const whitelistUserIds = (process.env.TELEGRAM_WHITELIST_USER_IDS || '').split(',');
-      const agentExecutor = new AgentExecutor(monarch, jobRunner, db);
+      logger.info("Telegram bot requested");
+      const whitelistUserIds = (
+        process.env.TELEGRAM_WHITELIST_USER_IDS || ""
+      ).split(",");
+      const agentExecutor = new AgentExecutor(monarch, db);
       bot = new TelegramBotService(
-        process.env.TELEGRAM_BOT_TOKEN || '',
-        process.env.TELEGRAM_GROUP_CHAT_ID || '',
+        process.env.TELEGRAM_BOT_TOKEN || "",
+        process.env.TELEGRAM_GROUP_CHAT_ID || "",
         whitelistUserIds,
         db,
-        agentExecutor
+        agentExecutor,
       );
 
       jobRunner.setTelegramBot(bot);
@@ -99,15 +106,17 @@ async function startRepl(opts: options): Promise<void> {
 
       // === Database Queries ===
       getAccounts: () => {
-        const stmt = db.prepare('SELECT * FROM accounts');
+        const stmt = db.prepare("SELECT * FROM accounts");
         return stmt.all();
       },
       getTransactions: (limit = 10) => {
-        const stmt = db.prepare('SELECT * FROM transactions ORDER BY date DESC LIMIT ?');
+        const stmt = db.prepare(
+          "SELECT * FROM transactions ORDER BY date DESC LIMIT ?",
+        );
         return stmt.all(limit);
       },
       getBudgets: () => {
-        const stmt = db.prepare('SELECT * FROM budgets');
+        const stmt = db.prepare("SELECT * FROM budgets");
         return stmt.all();
       },
       getAnalysisResults: (limit = 10) => {
@@ -121,7 +130,7 @@ async function startRepl(opts: options): Promise<void> {
         return stmt.all(limit);
       },
       getProgramRegistry: () => {
-        const stmt = db.prepare('SELECT * FROM program_registry');
+        const stmt = db.prepare("SELECT * FROM program_registry");
         return stmt.all();
       },
       getConversationHistory: (telegramUserId: string, limit = 20) => {
@@ -142,34 +151,38 @@ async function startRepl(opts: options): Promise<void> {
         return stmt.all(limit);
       },
       getPendingSpecs: () => {
-        const stmt = db.prepare('SELECT * FROM pending_specs WHERE status = "pending"');
+        const stmt = db.prepare(
+          'SELECT * FROM pending_specs WHERE status = "pending"',
+        );
         return stmt.all();
       },
       getBotState: () => {
-        const stmt = db.prepare('SELECT * FROM bot_state');
+        const stmt = db.prepare("SELECT * FROM bot_state");
         return stmt.all();
       },
       getDailyTokenUsage: () => {
-        const stmt = db.prepare('SELECT * FROM daily_token_usage ORDER BY date DESC LIMIT 30');
+        const stmt = db.prepare(
+          "SELECT * FROM daily_token_usage ORDER BY date DESC LIMIT 30",
+        );
         return stmt.all();
       },
 
       // === System State Checks (from SYSTEM.md) ===
       isPaused: () => {
-        const result = db.prepare("SELECT value FROM bot_state WHERE key = 'paused'").get() as
-          | { value: string }
-          | undefined;
-        return result?.value === 'true';
+        const result = db
+          .prepare("SELECT value FROM bot_state WHERE key = 'paused'")
+          .get() as { value: string } | undefined;
+        return result?.value === "true";
       },
       getTokensUsedToday: () => {
-        const today = new Date().toISOString().split('T')[0];
-        const result = db.prepare('SELECT tokens_used FROM daily_token_usage WHERE date = ?').get(
-          today
-        ) as { tokens_used: number } | undefined;
+        const today = new Date().toISOString().split("T")[0];
+        const result = db
+          .prepare("SELECT tokens_used FROM daily_token_usage WHERE date = ?")
+          .get(today) as { tokens_used: number } | undefined;
         return result?.tokens_used || 0;
       },
       getTokenCeiling: () => {
-        return parseInt(process.env.LLM_TOKEN_CEILING || '30000');
+        return parseInt(process.env.LLM_TOKEN_CEILING || "30000");
       },
       checkTokenBudget: () => {
         const used = utils.getTokensUsedToday();
@@ -179,7 +192,11 @@ async function startRepl(opts: options): Promise<void> {
       },
 
       // === Service Creation ===
-      createMonarchClient: (email: string, password?: string, mfaSecretKey?: string) => {
+      createMonarchClient: (
+        email: string,
+        password?: string,
+        mfaSecretKey?: string,
+      ) => {
         const config: MonarchAuthConfig = {
           email,
           password: password || process.env.MONARCH_PASSWORD,
@@ -187,7 +204,7 @@ async function startRepl(opts: options): Promise<void> {
         };
         return new MonarchClient(config);
       },
-      createLLM: (mode: 'agent' | 'interpreter' = 'agent') => {
+      createLLM: (mode: "agent" | "interpreter" = "agent") => {
         return createChatAnthropic(mode);
       },
       withTimeout,
@@ -195,7 +212,7 @@ async function startRepl(opts: options): Promise<void> {
 
     // Launch REPL
     const replServer = repl.start({
-      prompt: 'fa> ',
+      prompt: "fa> ",
       useColors: true,
     });
 
@@ -203,8 +220,8 @@ async function startRepl(opts: options): Promise<void> {
     Object.assign(replServer.context, utils);
 
     // Add help command
-    replServer.defineCommand('help', {
-      help: 'Show available commands',
+    replServer.defineCommand("help", {
+      help: "Show available commands",
       action(this: repl.REPLServer) {
         console.log(`
 📚 Financial Assistant REPL
@@ -252,26 +269,26 @@ Examples:
     });
 
     // Handle cleanup on exit
-    replServer.on('exit', () => {
-      logger.info('Closing database connection');
+    replServer.on("exit", () => {
+      logger.info("Closing database connection");
       DatabaseManager.close();
       process.exit(0);
     });
 
-    console.log('Type .help for available commands\n');
+    console.log("Type .help for available commands\n");
   } catch (error) {
-    logger.error(error, 'Failed to start REPL');
+    logger.error(error, "Failed to start REPL");
     console.error(
-      `✗ Error: ${error instanceof Error ? error.message : String(error)}`
+      `✗ Error: ${error instanceof Error ? error.message : String(error)}`,
     );
     process.exit(1);
   }
 }
 
-const opts: options = { withBot: false }
+const opts: options = { withBot: false };
 const args = process.argv.slice(2);
 for (const arg of args) {
-  if (arg == '--with-bot') {
+  if (arg == "--with-bot") {
     opts.withBot = true;
   }
 }

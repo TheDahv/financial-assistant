@@ -16,6 +16,7 @@ The system runs persistently on an always-on home server (Mac Mini). There is no
 
 - **Local-First:** All financial data stays on the home server. No cloud storage or third-party sharing.
 - **Frugal LLM Usage:** Deterministic programs produce JSON; only interpretation and user queries invoke the LLM. Daily token ceiling prevents runaway costs.
+- **Tool-Driven Agent:** LLM decides when to invoke analysis tools or query the database directly. Tools are bound to analysis programs and ad hoc queries via MCP definitions.
 - **Atomic LLM Calls:** Every LLM interaction is discrete, token-counted, and subject to a daily budget. No persistent session state.
 - **Persistent State:** Pause state, token usage, conversation history, and question logs live in SQLite. Restarts do not change behavior.
 - **Scheduled Analysis:** Analysis programs run on configurable cron schedules (daily, weekly, monthly). Results are cached in the database and interpreted on demand.
@@ -169,10 +170,18 @@ financial-assistant/
 2. Bot logs message to `question_log`
 3. Bot passes message to langchain agent executor with:
    - AGENTS.md as system prompt
-   - MCP tool definitions (budget_variance, daily_spend, etc.)
-4. LLM decides: invoke tool or answer ad hoc?
+   - Available tools: analysis programs (budget_variance, daily_spend, etc.) and ad hoc database queries
+4. LLM decides: invoke a tool or answer ad hoc?
 5. If tool invoked: result is passed back to LLM for final answer
 6. Response is stored to `conversation_history` and sent to Telegram
+
+### Tools Pattern
+
+The bot exposes tools to the LLM via two mechanisms:
+
+**Analysis Program Tools:** Pre-built programs that produce structured results (budget variance, daily spending, etc.). Each program has a corresponding MCP tool definition in `mcp/tools/[name].json`.
+
+**Ad Hoc Database Tool:** `query_database` allows the LLM to run read-only SELECT queries against the database schema. This is useful for answering questions not covered by pre-built programs. Queries are validated for safety (no write operations), subject to timeout (5s) and result size limits (1000 rows, 10MB).
 
 ### Pause and Token Ceiling
 

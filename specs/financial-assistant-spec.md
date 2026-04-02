@@ -16,6 +16,7 @@ Each analysis program has a corresponding MCP tool definition. The tool's descri
 **Important:** All LLM calls use langchain for provider abstraction. Each interaction is atomic (no persistent session) and token-counted against the daily ceiling. See `specs/architecture-design.md` for details on the LLM interaction model.
 
 Relevant files:
+
 - specs/analysis-programs-design.md: defines approach to Step 3 and 8
 - specs/architecture-design.md: code guidelines and design decisions
 - specs/data-design.md: data model and storage layer decisions
@@ -125,8 +126,6 @@ Tools to create — one per analysis program:
 - [x] 3.1 `mcp/tools/budget-variance.json` — Check MTD budget performance, spending by category, whether on track
 - [x] 3.2 `mcp/tools/daily-spend.json` — Get yesterday's spending snapshot and category breakdown
 - [x] 3.3 `mcp/tools/weekly-category-totals.json` — Spending per category for the trailing 7 days, trend analysis
-- [x] 3.4 `mcp/tools/monthly-category-trends.json` — 3-month rolling totals per category, insights on changes
-- [x] 3.5 `mcp/tools/net-worth.json` — Current account balances and changes since yesterday/month
 - [x] 3.6 `mcp/tools/recurring-transactions.json` — Identify subscriptions and recurring bills, flag new/missing
 - [x] 3.7 Load tool definitions at startup and pass to langchain agent executor
 - [x] 3.8 Each tool definition includes a `func` property (or langchain tool binding) that wraps the corresponding analysis program. **Example:**
@@ -260,19 +259,20 @@ Slash commands that don't depend on analysis programs existing:
 Start with 2–3 programs to validate the pattern, then expand. Detailed specifications including input/output schemas are in `specs/analysis-programs-design.md`. Each program follows the pure-computation contract from section 7.
 
 **MVP Release (Step 9):**
+
 - [x] 9.1 `src/programs/budget-variance.ts` — MTD spend per category vs. budget, variance %, on-track flag
 - [x] 9.2 `src/programs/daily-spend-summary.ts` — previous day's total spend and category breakdown
 - [x] 9.3 `src/programs/weekly-category-totals.ts` — spend per category for trailing 7 days, trend analysis
 
 **Register and Schedule MVP Programs:**
+
 - [x] 9.4 `npm run register-program -- budget-variance src/programs/budget-variance.ts "0 6 * * *" "Daily budget check"`
 - [x] 9.5 `npm run register-program -- daily-spend-summary src/programs/daily-spend-summary.ts "30 6 * * *" "Daily spend snapshot"`
 - [x] 9.6 `npm run register-program -- weekly-category-totals src/programs/weekly-category-totals.ts "0 18 * * 0" "Weekly category review"`
 - [x] 9.7 Verify programs run on schedule: check `analysis_results` table for entries (registered, awaiting scheduler start)
 
 **Subsequent Releases (Post-MVP):**
-- [x] 9.8 `src/programs/monthly-category-trends.ts` — 3-month rolling totals per category, insights
-- [x] 9.9 `src/programs/net-worth-snapshot.ts` — current account balances, changes since yesterday/month
+
 - [x] 9.10 `src/programs/recurring-transactions.ts` — identify recurring charges (daily/weekly/monthly), flag new/missing
 
 ---
@@ -306,7 +306,6 @@ Once analysis programs are running and Step 10 is complete, add tool-specific sl
 - [x] 11.1 `/daily` → Invoke `daily-spend-summary` tool (returns narrative from most recent `analysis_results` row; if narrative is NULL, return raw JSON)
 - [x] 11.2 `/weekly` → Invoke `weekly-category-totals` tool (returns narrative from most recent `analysis_results` row; if narrative is NULL, return raw JSON)
 - [x] 11.3 `/budget` → Invoke `budget-variance` tool (returns narrative from most recent `analysis_results` row; if narrative is NULL, return raw JSON)
-- [x] 11.4 `/net-worth` → Invoke `net-worth-snapshot` tool (returns narrative from most recent `analysis_results` row; if narrative is NULL, return raw JSON)
 - [x] 11.5 `/recurring` → Invoke `recurring-transactions` tool (returns narrative from most recent `analysis_results` row; if narrative is NULL, return raw JSON)
 
 ---
@@ -387,6 +386,7 @@ Tests are written in TypeScript using Jest. All analysis programs are testable i
 ## Notes for Agents Working in This Codebase
 
 **Before making any changes, read these in order:**
+
 1. `DEVELOPMENT.md` (directory structure, coding conventions, how to run)
 2. `AGENTS.md` (system prompt loaded into every LLM invocation)
 3. `specs/analysis-programs-design.md` (what each program does, input/output schemas)
@@ -395,6 +395,7 @@ Tests are written in TypeScript using Jest. All analysis programs are testable i
 6. The relevant MCP tool definition in `mcp/tools/` for the tool you're modifying
 
 **Key principles:**
+
 - **Analysis programs are pure computation:** no LLM calls, no network requests, no narrative output. Return structured JSON.
 - **LLM calls are atomic:** each call is discrete, token-counted, checked against daily ceiling. No persistent sessions. See the LLM Interaction Model in `specs/architecture-design.md`.
 - **Interpretation is a separate step:** runs after program completes, subject to token ceiling, can fail gracefully without failing the program.

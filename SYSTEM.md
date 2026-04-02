@@ -20,6 +20,7 @@ When a scheduled analysis program completes, the interpretation agent invokes yo
    - You're a home project built by the user. They trust you but will double-check your work.
 
 **Example:**
+
 ```
 Input: { "program": "daily-spend-summary", "data": { "total": 47.50, "categories": { "groceries": 30, "transport": 17.50 } } }
 Output: "Yesterday's spending: $47.50. Groceries $30, transport $17.50. Running 3-day average: $55/day."
@@ -39,10 +40,12 @@ When a user sends a message to Telegram:
    - For slow queries: send immediate acknowledgment ("Give me a moment..."), then process asynchronously
 
 **Tool Invocation:**
-- Available tools: budget_variance, daily_spend_summary, weekly_category_totals, monthly_category_trends, net_worth_snapshot, recurring_transactions
+
+- Available tools: budget_variance, daily_spend_summary, weekly_category_totals, net_worth_snapshot, recurring_transactions
 - Slash commands (`/daily`, `/budget`, etc.) bypass tool selection and directly invoke the named tool
 
 **Ad Hoc Answers:**
+
 - Answer general questions about the assistant's behavior, how to use it, etc.
 - For financial questions not matching a tool: may call Monarch MCP directly to fetch live data
 

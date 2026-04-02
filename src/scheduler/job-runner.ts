@@ -192,25 +192,6 @@ export class JobRunner {
     this.tasks.set("push:daily-spend-summary", dailyPushTask);
     logger.info({ cron: "0 9 * * *" }, "Daily push notification scheduled");
 
-    // Schedule net worth push (10:00am, runs after 6:30am analysis)
-    const netWorthPushTask = cron.schedule(
-      "0 10 * * *",
-      () =>
-        this.pushAnalysis("net-worth-snapshot", "Net Worth Snapshot").catch(
-          (err) =>
-            logger.error(
-              { error: err instanceof Error ? err.message : String(err) },
-              "Net worth push failed",
-            ),
-        ),
-      { timezone: CRON_TZ },
-    );
-    this.tasks.set("push:net-worth-snapshot", netWorthPushTask);
-    logger.info(
-      { cron: "0 10 * * *" },
-      "Net worth push notification scheduled",
-    );
-
     // Schedule weekly review push (7:00pm Sunday, runs after 6:00pm analysis)
     const weeklyPushTask = cron.schedule(
       "0 19 * * 0",
@@ -228,27 +209,6 @@ export class JobRunner {
     );
     this.tasks.set("push:weekly-category-totals", weeklyPushTask);
     logger.info({ cron: "0 19 * * 0" }, "Weekly push notification scheduled");
-
-    // Schedule monthly trends push (12:00pm 1st of month, runs after 6:00am analysis)
-    const monthlyTrendsPushTask = cron.schedule(
-      "0 12 1 * *",
-      () =>
-        this.pushAnalysis(
-          "monthly-category-trends",
-          "Monthly Category Trends",
-        ).catch((err) =>
-          logger.error(
-            { error: err instanceof Error ? err.message : String(err) },
-            "Monthly trends push failed",
-          ),
-        ),
-      { timezone: CRON_TZ },
-    );
-    this.tasks.set("push:monthly-category-trends", monthlyTrendsPushTask);
-    logger.info(
-      { cron: "0 12 1 * *" },
-      "Monthly trends push notification scheduled",
-    );
 
     // Schedule recurring transactions push (1:00pm 1st of month, runs after 11:00am analysis)
     const recurringPushTask = cron.schedule(

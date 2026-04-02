@@ -24,11 +24,6 @@ const ANALYSIS_COMMANDS = {
     name: "Budget Variance",
     slash: "/budget",
   },
-  NET_WORTH_SNAPSHOT: {
-    id: "net-worth-snapshot",
-    name: "Net Worth snapshot",
-    slash: "/net-worth",
-  },
   RECURRING_TRANSACTIONS: {
     id: "recurring-transactions",
     name: "Recurring Transactions",
@@ -186,13 +181,6 @@ export class TelegramBotService {
             chatId,
             ANALYSIS_COMMANDS.BUDGET_VARIANCE.id,
             ANALYSIS_COMMANDS.BUDGET_VARIANCE.name,
-          );
-          break;
-        case ANALYSIS_COMMANDS.NET_WORTH_SNAPSHOT.slash:
-          await this.handleAnalysis(
-            chatId,
-            ANALYSIS_COMMANDS.NET_WORTH_SNAPSHOT.id,
-            ANALYSIS_COMMANDS.NET_WORTH_SNAPSHOT.name,
           );
           break;
         case ANALYSIS_COMMANDS.RECURRING_TRANSACTIONS.slash:
@@ -372,7 +360,7 @@ export class TelegramBotService {
     try {
       await this.bot.sendMessage(
         this.groupChatId,
-        "🤖 Financial Assistant v0.1 online. Try /pause, /resume, /programs, /specs, /daily, /weekly, /budget, /net-worth, /recurring",
+        "🤖 Financial Assistant v0.1 online. Try /pause, /resume, /programs, /specs, /daily, /weekly, /budget, /recurring",
       );
       logger.info("Startup message sent");
     } catch (error) {

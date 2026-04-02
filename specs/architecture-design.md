@@ -1,6 +1,5 @@
 # Architecture Design
 
-
 ## Job Runner and Scheduler Design
 
 The application owns a long-running scheduler service. This is not cron; it's an application-managed job queue with state, retries, and failure handling.
@@ -88,6 +87,7 @@ On each cron tick for a program:
 ### Failure Handling
 
 **Program fails:**
+
 - Store error to analysis_results
 - Update last_status and last_error in registry
 - Do NOT retry automatically (program failures are usually data issues, not transient)
@@ -95,12 +95,14 @@ On each cron tick for a program:
 - Do NOT trigger interpretation agent
 
 **Interpretation agent fails:**
+
 - Log the error
 - Store to analysis_results: `{ success: true, narrative: null, error: "Interpretation failed: ..." }`
 - This allows push notifications to be attempted without the narrative (fallback to raw data)
 - Do NOT fail the entire program run
 
 **Monarch call fails:**
+
 - If during analysis program execution: program catches and returns `{ success: false, error: "..." }`
 - If during interpretation (loading live data): interpretation agent catches, stores error, continues
 - The system is resilient to Monarch API downtime
@@ -109,15 +111,13 @@ On each cron tick for a program:
 
 Programs run on their configured cron schedule. Key programs and suggested schedules:
 
-| Program | Default Schedule | Rationale |
-|---------|------------------|-----------|
-| net-worth-snapshot | `30 6 * * *` (6:30am) | First of the day, before other analyses |
-| budget-variance | `0 9 * * *` (9am) | Morning check-in time |
-| daily-spend-summary | `30 8 * * *` (8:30am) | Before push notification (9am) |
-| weekly-category-totals | `30 18 * * 0` (Sun 6:30pm) | Before weekly review push (7pm) |
-| monthly-category-trends | `0 6 1 * *` (1st of month, 6am) | Start of month |
-| recurring-transactions | `0 11 1 * *` (1st of month, 11am) | After monthly trends |
-| question-log-analyzer | `0 17 * * 0` (Sun 5pm) | Before weekly summary |
+| Program                | Default Schedule                  | Rationale                       |
+| ---------------------- | --------------------------------- | ------------------------------- |
+| budget-variance        | `0 9 * * *` (9am)                 | Morning check-in time           |
+| daily-spend-summary    | `30 8 * * *` (8:30am)             | Before push notification (9am)  |
+| weekly-category-totals | `30 18 * * 0` (Sun 6:30pm)        | Before weekly review push (7pm) |
+| recurring-transactions | `0 11 1 * *` (1st of month, 11am) | After monthly trends            |
+| question-log-analyzer  | `0 17 * * 0` (Sun 5pm)            | Before weekly summary           |
 
 All times are in the user's configured timezone.
 
@@ -160,7 +160,7 @@ Every module, function, and class has a clearly defined interface:
 ```typescript
 // Define behavior first
 interface TransactionQuery {
-  startDate: string;    // YYYY-MM-DD
+  startDate: string; // YYYY-MM-DD
   endDate: string;
   category?: string;
   minAmount?: number;
@@ -187,6 +187,7 @@ class SQLiteTransactionRepository implements TransactionRepository {
 ```
 
 **Benefits:**
+
 - LLM can understand component boundaries by reading interfaces, not implementations
 - Easy to test: mock implementations against interface
 - Easy to refactor: change implementation without changing contracts
@@ -202,7 +203,7 @@ These interfaces map directly to the data-design.md schema:
 // From data-design.md → TypeScript type
 interface Transaction {
   id: string;
-  date: string;           // YYYY-MM-DD
+  date: string; // YYYY-MM-DD
   merchant: string;
   amount: number;
   category: string;
@@ -214,7 +215,7 @@ interface Transaction {
 // Programs return this
 interface AnalysisResult {
   success: boolean;
-  timestamp: string;      // ISO8601
+  timestamp: string; // ISO8601
   program: string;
   data: Record<string, any>;
   error?: string;
@@ -222,8 +223,8 @@ interface AnalysisResult {
 
 // MCP Tool definition
 interface MCPToolDefinition {
-  name: string;                    // e.g., "budget_variance"
-  description: string;             // Why/when to invoke this tool
+  name: string; // e.g., "budget_variance"
+  description: string; // Why/when to invoke this tool
   inputSchema: Record<string, any>; // JSON schema for inputs (usually empty for simple tools)
 }
 
@@ -418,14 +419,14 @@ Question Log Analyzer triggered:
 
 All calls go through the same token ceiling. Suggested allocation (example):
 
-| Category | Frequency | Est. Tokens | Notes |
-|----------|-----------|-------------|-------|
-| Tool invocation | Per user message | 200–500 | LLM decides tool or ad hoc |
-| Query answering | Per matched tool | 500–2000 | Varies by tool complexity |
-| Interpretation | Per scheduled program | 300–800 | 6 programs/day typical |
-| Ad hoc answers | Per unmatched question | 1000–5000 | Variable, may be async |
-| Question analysis | Once per week | 2000–5000 | Bulk processing |
-| Spec authorship | Per new spec | 1000–3000 | Infrequent |
+| Category          | Frequency              | Est. Tokens | Notes                      |
+| ----------------- | ---------------------- | ----------- | -------------------------- |
+| Tool invocation   | Per user message       | 200–500     | LLM decides tool or ad hoc |
+| Query answering   | Per matched tool       | 500–2000    | Varies by tool complexity  |
+| Interpretation    | Per scheduled program  | 300–800     | 6 programs/day typical     |
+| Ad hoc answers    | Per unmatched question | 1000–5000   | Variable, may be async     |
+| Question analysis | Once per week          | 2000–5000   | Bulk processing            |
+| Spec authorship   | Per new spec           | 1000–3000   | Infrequent                 |
 
 A reasonable daily ceiling: **30,000 tokens**. Covers ~10 user interactions + 6 scheduled programs + buffer.
 
@@ -450,8 +451,6 @@ src/
     budget-variance.ts
     daily-spend-summary.ts
     weekly-category-totals.ts
-    monthly-category-trends.ts
-    net-worth-snapshot.ts
     recurring-transactions.ts
     // Each is: async function run(db: Database, monarchClient) → AnalysisResult
 
@@ -480,7 +479,9 @@ Every module exports interfaces (contracts) and implementations.
 
 ```typescript
 // Good: handle at boundary
-async function runAnalysisProgram(program: AnalysisProgram): Promise<AnalysisResult> {
+async function runAnalysisProgram(
+  program: AnalysisProgram,
+): Promise<AnalysisResult> {
   try {
     const result = await program.run(db, monarchClient);
     await analysisRepository.save(result);
@@ -492,13 +493,15 @@ async function runAnalysisProgram(program: AnalysisProgram): Promise<AnalysisRes
       timestamp: new Date().toISOString(),
       program: program.name,
       data: {},
-      error: err.message
+      error: err.message,
     };
   }
 }
 
 // Bad: defensive checks inside program
-function calculateBudgetVariance(transactions: Transaction[]): BudgetVarianceResult {
+function calculateBudgetVariance(
+  transactions: Transaction[],
+): BudgetVarianceResult {
   if (!transactions || transactions.length === 0) {
     // This can't happen if caller is correct. Trust the contract.
   }
@@ -508,6 +511,7 @@ function calculateBudgetVariance(transactions: Transaction[]): BudgetVarianceRes
 ### 8. Determinism & Testability
 
 **Analysis programs must be pure functions:**
+
 - Input: database and Monarch data
 - Output: structured JSON
 - No side effects, no network calls (except to Monarch for data)
@@ -557,12 +561,12 @@ interface Account {
   lastSynced: DateTime;
 }
 
-type AccountType = 'checking' | 'savings' | 'credit_card' | 'investment';
-type Currency = 'USD' | 'EUR' | 'GBP';
+type AccountType = "checking" | "savings" | "credit_card" | "investment";
+type Currency = "USD" | "EUR" | "GBP";
 
 // Represent time consistently
 type DateTime = string; // ISO8601
-type Date = string;    // YYYY-MM-DD
+type Date = string; // YYYY-MM-DD
 
 // Represent money explicitly
 interface Money {
@@ -586,8 +590,8 @@ async function fetchAndProcess() {
 // Avoid
 function fetchAndProcess() {
   return fetchData()
-    .then(data => processData(data))
-    .then(result => result);
+    .then((data) => processData(data))
+    .then((result) => result);
 }
 ```
 
@@ -599,8 +603,8 @@ try {
   const result = await externalService.call();
   return result;
 } catch (err) {
-  logger.error('Service call failed:', { error: err.message, context: '...' });
-  throw new ApplicationError('Failed to fetch data', { cause: err });
+  logger.error("Service call failed:", { error: err.message, context: "..." });
+  throw new ApplicationError("Failed to fetch data", { cause: err });
 }
 
 // In pure functions: let errors propagate
@@ -618,15 +622,17 @@ function calculateMetric(data: Data): number {
 
 ```typescript
 // __tests__/budget-variance.test.ts
-describe('budget-variance program', () => {
+describe("budget-variance program", () => {
   let db: Database;
 
   beforeEach(async () => {
     db = createTestDatabase();
-    await db.loadFixtures('transactions', [ /* ... */ ]);
+    await db.loadFixtures("transactions", [
+      /* ... */
+    ]);
   });
 
-  it('calculates variance correctly', async () => {
+  it("calculates variance correctly", async () => {
     const result = await budgetVariance.run(db, mockMonarchClient);
     expect(result.success).toBe(true);
     expect(result.data.summary.totalSpent).toBe(59.99);
@@ -639,15 +645,21 @@ describe('budget-variance program', () => {
 Structured logging with context:
 
 ```typescript
-logger.info('Program started', { program: 'budget-variance', timestamp: Date.now() });
-logger.debug('Query executed', { rows: 145, duration: 23 });
-logger.error('Program failed', { program: 'budget-variance', error: err.message });
+logger.info("Program started", {
+  program: "budget-variance",
+  timestamp: Date.now(),
+});
+logger.debug("Query executed", { rows: 145, duration: 23 });
+logger.error("Program failed", {
+  program: "budget-variance",
+  error: err.message,
+});
 ```
 
 ### Comments
 
 - No redundant comments explaining what code does
-- Comments explain *why*, not *what*
+- Comments explain _why_, not _what_
 - Especially for complex logic or non-obvious decisions
 
 ```typescript
@@ -686,11 +698,11 @@ class TransactionSyncJobImpl implements TransactionSyncJob {
   constructor(
     private monarchClient: MonarchClient,
     private repository: TransactionRepository,
-    private config: SyncConfig
+    private config: SyncConfig,
   ) {}
 
   async run(): Promise<SyncResult> {
-    logger.info('Transaction sync started');
+    logger.info("Transaction sync started");
 
     try {
       // Fetch from Monarch
@@ -702,12 +714,22 @@ class TransactionSyncJobImpl implements TransactionSyncJob {
       // Prune old data
       const rowsPruned = await this.repository.prune(this.config.retentionDays);
 
-      logger.info('Transaction sync completed', { rowsAdded, rowsPruned });
+      logger.info("Transaction sync completed", { rowsAdded, rowsPruned });
 
-      return { rowsAdded, rowsPruned, errors: [], completedAt: new Date().toISOString() };
+      return {
+        rowsAdded,
+        rowsPruned,
+        errors: [],
+        completedAt: new Date().toISOString(),
+      };
     } catch (err) {
-      logger.error('Transaction sync failed:', { error: err.message });
-      return { rowsAdded: 0, rowsPruned: 0, errors: [err.message], completedAt: new Date().toISOString() };
+      logger.error("Transaction sync failed:", { error: err.message });
+      return {
+        rowsAdded: 0,
+        rowsPruned: 0,
+        errors: [err.message],
+        completedAt: new Date().toISOString(),
+      };
     }
   }
 }
@@ -739,4 +761,3 @@ When Claude/Gemini is asked to build a feature:
    - Can this new code be factored into a reusable component?
 
 This workflow is enabled by interface-first design.
-

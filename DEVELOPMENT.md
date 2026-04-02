@@ -23,8 +23,6 @@ src/
 │   ├── budget-variance.ts
 │   ├── daily-spend-summary.ts
 │   ├── weekly-category-totals.ts
-│   ├── monthly-category-trends.ts
-│   ├── net-worth-snapshot.ts
 │   └── recurring-transactions.ts
 │
 ├── bot/                     # Telegram integration
@@ -57,8 +55,6 @@ mcp/
     ├── budget-variance.json
     ├── daily-spend.json
     ├── weekly-category-totals.json
-    ├── monthly-category-trends.json
-    ├── net-worth.json
     └── recurring-transactions.json
 
 tests/
@@ -79,10 +75,10 @@ interface AnalysisProgram {
 
 interface AnalysisResult {
   success: boolean;
-  timestamp: string;           // ISO8601
-  program: string;             // e.g., "budget-variance"
-  data: Record<string, any>;   // Analysis output (JSON structure defined per program)
-  error?: string;              // Error message if success === false
+  timestamp: string; // ISO8601
+  program: string; // e.g., "budget-variance"
+  data: Record<string, any>; // Analysis output (JSON structure defined per program)
+  error?: string; // Error message if success === false
 }
 ```
 
@@ -108,10 +104,10 @@ To ensure consistency across analysis programs, always use the following helper 
 #### Example: Using Helpers in a Program
 
 ```typescript
-import { round, getDaysAgo, getPreviousAnalysisResult } from './helpers';
+import { round, getDaysAgo, getPreviousAnalysisResult } from "./helpers";
 
 // Calculate change since yesterday
-const prevData = getPreviousAnalysisResult(db, 'net-worth-snapshot', 1);
+const prevData = getPreviousAnalysisResult(db, "budget-variance", 1);
 if (prevData) {
   const change = round(currentTotal - prevData.summary.totalAssets);
 }
@@ -121,29 +117,32 @@ if (prevData) {
 
 ```typescript
 // src/programs/daily-spend-summary.ts
-import { Database } from '../core/database';
-import { MonarchClient } from '../core/monarch-client';
-import { TransactionRepository } from '../repositories/transaction';
+import { Database } from "../core/database";
+import { MonarchClient } from "../core/monarch-client";
+import { TransactionRepository } from "../repositories/transaction";
 
 interface DailySpendResult {
-  date: string;              // YYYY-MM-DD (yesterday)
+  date: string; // YYYY-MM-DD (yesterday)
   totalSpent: number;
   byCategory: Record<string, number>;
   transactionCount: number;
   averageLast3Days: number;
 }
 
-async function run(db: Database, monarchClient: MonarchClient): Promise<AnalysisResult> {
+async function run(
+  db: Database,
+  monarchClient: MonarchClient,
+): Promise<AnalysisResult> {
   try {
     const repo = new TransactionRepository(db);
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
-    const dateStr = yesterday.toISOString().split('T')[0];
+    const dateStr = yesterday.toISOString().split("T")[0];
 
     // Query yesterday's transactions
     const transactions = await repo.query({
       startDate: dateStr,
-      endDate: dateStr
+      endDate: dateStr,
     });
 
     // Calculate totals by category
@@ -156,32 +155,37 @@ async function run(db: Database, monarchClient: MonarchClient): Promise<Analysis
 
     // Calculate 3-day average
     const last3Days = await repo.query({
-      startDate: new Date(yesterday.getTime() - 3 * 86400000).toISOString().split('T')[0],
-      endDate: dateStr
+      startDate: new Date(yesterday.getTime() - 3 * 86400000)
+        .toISOString()
+        .split("T")[0],
+      endDate: dateStr,
     });
-    const average3Day = last3Days.length > 0 ? last3Days.reduce((sum, tx) => sum + tx.amount, 0) / 3 : 0;
+    const average3Day =
+      last3Days.length > 0
+        ? last3Days.reduce((sum, tx) => sum + tx.amount, 0) / 3
+        : 0;
 
     const result: DailySpendResult = {
       date: dateStr,
       totalSpent,
       byCategory,
       transactionCount: transactions.length,
-      averageLast3Days: average3Day
+      averageLast3Days: average3Day,
     };
 
     return {
       success: true,
       timestamp: new Date().toISOString(),
-      program: 'daily-spend-summary',
-      data: result
+      program: "daily-spend-summary",
+      data: result,
     };
   } catch (err) {
     return {
       success: false,
       timestamp: new Date().toISOString(),
-      program: 'daily-spend-summary',
+      program: "daily-spend-summary",
       data: {},
-      error: err instanceof Error ? err.message : 'Unknown error'
+      error: err instanceof Error ? err.message : "Unknown error",
     };
   }
 }
@@ -195,10 +199,10 @@ Use fixture data (known transactions) to test programs in isolation:
 
 ```typescript
 // src/programs/__tests__/daily-spend-summary.test.ts
-import { createTestDatabase } from '../../core/test-utils';
-import { run } from '../daily-spend-summary';
+import { createTestDatabase } from "../../core/test-utils";
+import { run } from "../daily-spend-summary";
 
-describe('daily-spend-summary', () => {
+describe("daily-spend-summary", () => {
   let db: Database;
 
   beforeEach(async () => {
@@ -213,12 +217,12 @@ describe('daily-spend-summary', () => {
     `);
   });
 
-  it('calculates daily spending correctly', async () => {
+  it("calculates daily spending correctly", async () => {
     const result = await run(db, mockMonarchClient);
 
     expect(result.success).toBe(true);
     expect(result.data.totalSpent).toBe(59.99);
-    expect(result.data.byCategory.groceries).toBe(45.00);
+    expect(result.data.byCategory.groceries).toBe(45.0);
     expect(result.data.byCategory.entertainment).toBe(14.99);
   });
 });
@@ -250,10 +254,14 @@ At runtime, the bot loads tool definitions and binds them to analysis program ex
 
 ```typescript
 // src/routing/tool-wrapper.ts
-import { Tool } from 'langchain/agents';
-import { run as runDailySpend } from '../programs/daily-spend-summary';
+import { Tool } from "langchain/agents";
+import { run as runDailySpend } from "../programs/daily-spend-summary";
 
-function createToolWrapper(toolDef: MCPToolDefinition, db: Database, monarchClient: MonarchClient): Tool {
+function createToolWrapper(
+  toolDef: MCPToolDefinition,
+  db: Database,
+  monarchClient: MonarchClient,
+): Tool {
   return {
     name: toolDef.name,
     description: toolDef.description,
@@ -266,7 +274,7 @@ function createToolWrapper(toolDef: MCPToolDefinition, db: Database, monarchClie
         return result.narrative;
       }
       return JSON.stringify(result.data, null, 2);
-    }
+    },
   };
 }
 ```
@@ -383,6 +391,7 @@ The application runs persistently on a Mac Mini via a LaunchAgent. This allows t
 #### Initial Setup (One-Time)
 
 1. **Create the plist file:**
+
    ```bash
    mkdir -p ~/Library/LaunchAgents
    cat > ~/Library/LaunchAgents/com.home.financial-assistant.plist << 'EOF'
@@ -427,6 +436,7 @@ The application runs persistently on a Mac Mini via a LaunchAgent. This allows t
    - Verify `node` path: `which node` (should be `/usr/local/bin/node` or similar)
 
 2. **Load the agent:**
+
    ```bash
    launchctl load ~/Library/LaunchAgents/com.home.financial-assistant.plist
    ```
@@ -468,28 +478,33 @@ The service will restart and pick up the new code.
 #### Troubleshooting
 
 **Check if service is running:**
+
 ```bash
 launchctl list | grep financial-assistant
 ```
 
 **View logs:**
+
 ```bash
 tail -f /tmp/financial-assistant.log
 tail -f /tmp/financial-assistant-error.log
 ```
 
 **Manually start the app (for testing):**
+
 ```bash
 cd /path/to/financial-assistant
 npm start
 ```
 
 **Disable the service (without unloading):**
+
 ```bash
 launchctl unload ~/Library/LaunchAgents/com.home.financial-assistant.plist
 ```
 
 **Re-enable the service:**
+
 ```bash
 launchctl load ~/Library/LaunchAgents/com.home.financial-assistant.plist
 ```
@@ -511,7 +526,7 @@ launchctl load ~/Library/LaunchAgents/com.home.financial-assistant.plist
 ```typescript
 // ❌ BAD: Defeats type safety
 const result: any = await someCall();
-const name = result.user.name;  // No type checking!
+const name = result.user.name; // No type checking!
 
 // ✅ GOOD: Define the structure
 interface UserResponse {
@@ -521,10 +536,10 @@ interface UserResponse {
   };
 }
 const result: UserResponse = await someCall();
-const name = result.user.name;  // Type-safe
+const name = result.user.name; // Type-safe
 
 // ✅ GOOD: When calling external APIs, assert specific types
-const data = db.prepare('SELECT * FROM transactions').all() as DBTransaction[];
+const data = db.prepare("SELECT * FROM transactions").all() as DBTransaction[];
 // or
 const budgets = Array.isArray(response) ? response : [];
 const typedBudgets = budgets as MonarchBudget[];
@@ -542,12 +557,12 @@ interface Account {
 
 type Money = {
   amount: number;
-  currency: 'USD' | 'EUR' | 'GBP';
+  currency: "USD" | "EUR" | "GBP";
 };
 
 // Time representation (always strings for consistency with DB)
 type DateTime = string; // ISO8601: "2026-03-15T14:30:00Z"
-type Date = string;    // YYYY-MM-DD: "2026-03-15"
+type Date = string; // YYYY-MM-DD: "2026-03-15"
 
 // Database query results
 interface DBTransaction {
@@ -577,8 +592,9 @@ interface MonarchBudget {
 
 ```typescript
 // Temporary union type while documenting actual structure
-const response: { total?: number; count?: number } | undefined =
-  db.prepare('...').get() as { total?: number; count?: number } | undefined;
+const response: { total?: number; count?: number } | undefined = db
+  .prepare("...")
+  .get() as { total?: number; count?: number } | undefined;
 
 if (response?.count && response.count > 0) {
   const average = response.total / response.count;
@@ -586,6 +602,7 @@ if (response?.count && response.count > 0) {
 ```
 
 **Rule of thumb:** If you're typing something as `any`, you either:
+
 1. Haven't defined the proper interface yet — stop and create it
 2. Are handling unknown runtime data — use a union type or discriminated union instead
 3. Are interfacing with an untyped library — wrap it in a typed module or define types in `src/types/`
@@ -602,8 +619,8 @@ try {
   const result = await externalService.call();
   return result;
 } catch (err) {
-  logger.error('Service call failed', { error: err.message });
-  throw new ApplicationError('Failed to fetch data', { cause: err });
+  logger.error("Service call failed", { error: err.message });
+  throw new ApplicationError("Failed to fetch data", { cause: err });
 }
 
 // Within function: trust contract
@@ -615,7 +632,7 @@ function calculateMetric(data: Data): number {
 ### Comments
 
 - No redundant comments
-- Comments explain *why*, not *what*
+- Comments explain _why_, not _what_
 - Especially for non-obvious logic
 
 ```typescript
@@ -643,7 +660,7 @@ async function fetchAndProcess() {
 
 // Avoid
 function fetchAndProcess() {
-  return fetchData().then(data => processData(data));
+  return fetchData().then((data) => processData(data));
 }
 ```
 
@@ -652,9 +669,15 @@ function fetchAndProcess() {
 Use structured logging (JSON format) with context:
 
 ```typescript
-logger.info('Program started', { program: 'budget-variance', timestamp: new Date().toISOString() });
-logger.debug('Query executed', { rows: 145, duration: 23 });
-logger.error('Program failed', { program: 'budget-variance', error: err.message });
+logger.info("Program started", {
+  program: "budget-variance",
+  timestamp: new Date().toISOString(),
+});
+logger.debug("Query executed", { rows: 145, duration: 23 });
+logger.error("Program failed", {
+  program: "budget-variance",
+  error: err.message,
+});
 ```
 
 ## Common Patterns
@@ -664,7 +687,7 @@ logger.error('Program failed', { program: 'budget-variance', error: err.message 
 Never instantiate a new Database. Always use the singleton:
 
 ```typescript
-import { DatabaseManager } from '../core/database';
+import { DatabaseManager } from "../core/database";
 
 // Always do this:
 const db = DatabaseManager.getInstance();
@@ -688,8 +711,8 @@ export class MyService {
 }
 
 // Usage:
-const service = new MyService(monarch);                    // Uses singleton DB
-const service = new MyService(monarch, testDB);            // Injects test DB
+const service = new MyService(monarch); // Uses singleton DB
+const service = new MyService(monarch, testDB); // Injects test DB
 ```
 
 This pattern (also used by `SyncService`) enables testing with a test database while defaulting to the singleton in production.
@@ -726,9 +749,9 @@ This matters because `scripts/` are at the root level, not under `src/`. When co
 CLI scripts follow a consistent pattern:
 
 ```typescript
-import 'dotenv/config';  // Load .env
-import { DatabaseManager } from '../src/core/database';
-import pino from 'pino';
+import "dotenv/config"; // Load .env
+import { DatabaseManager } from "../src/core/database";
+import pino from "pino";
 
 const logger = pino();
 
@@ -736,7 +759,7 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
 
   if (args.length < 1) {
-    console.error('Usage: script-name <arg>');
+    console.error("Usage: script-name <arg>");
     process.exit(1);
   }
 
@@ -745,8 +768,10 @@ async function main(): Promise<void> {
     // ... do work
     db.close();
   } catch (error) {
-    logger.error(error, 'Operation failed');
-    console.error(`✗ Error: ${error instanceof Error ? error.message : String(error)}`);
+    logger.error(error, "Operation failed");
+    console.error(
+      `✗ Error: ${error instanceof Error ? error.message : String(error)}`,
+    );
     process.exit(1);
   }
 }
@@ -755,6 +780,7 @@ main();
 ```
 
 Key points:
+
 - Import `dotenv/config` first to load environment variables
 - Use `process.argv.slice(2)` to get command-line args
 - Close database before exiting
@@ -765,15 +791,18 @@ Key points:
 Services that invoke the LLM must respect the daily token ceiling:
 
 ```typescript
-const ceiling = parseInt(process.env.LLM_TOKEN_CEILING || '30000');
+const ceiling = parseInt(process.env.LLM_TOKEN_CEILING || "30000");
 const dailyUsage = this.db
-  .prepare('SELECT tokens_used FROM daily_token_usage WHERE date = ?')
+  .prepare("SELECT tokens_used FROM daily_token_usage WHERE date = ?")
   .get(today) as { tokens_used: number } | undefined;
 
 const tokensUsed = dailyUsage?.tokens_used || 0;
 
 if (tokensUsed >= ceiling) {
-  logger.warn({ tokens: tokensUsed, ceiling }, 'Ceiling reached, skipping LLM call');
+  logger.warn(
+    { tokens: tokensUsed, ceiling },
+    "Ceiling reached, skipping LLM call",
+  );
   return; // Skip gracefully, don't throw
 }
 ```
@@ -798,8 +827,8 @@ const paused = this.db
   .prepare("SELECT value FROM bot_state WHERE key = 'paused'")
   .get() as { value: string } | undefined;
 
-if (paused?.value === 'true') {
-  logger.info({ program: name }, 'Program skipped (bot paused)');
+if (paused?.value === "true") {
+  logger.info({ program: name }, "Program skipped (bot paused)");
   return;
 }
 ```
@@ -810,11 +839,14 @@ SQLite's JSON type is stored as a string. Always stringify when inserting, parse
 
 ```typescript
 // Insert: stringify
-this.db.prepare(`INSERT INTO analysis_results (data) VALUES (?)`)
+this.db
+  .prepare(`INSERT INTO analysis_results (data) VALUES (?)`)
   .run(JSON.stringify(complexObject));
 
 // Read: parse
-const row = this.db.prepare(`SELECT data FROM analysis_results WHERE id = ?`).get(id) as any;
+const row = this.db
+  .prepare(`SELECT data FROM analysis_results WHERE id = ?`)
+  .get(id) as any;
 const data = JSON.parse(row.data);
 ```
 
@@ -861,18 +893,18 @@ try {
 When invoking a Langchain LLM model, use message objects from `@langchain/core/messages`:
 
 ```typescript
-import { ChatAnthropic } from '@langchain/anthropic';
-import { SystemMessage, HumanMessage } from '@langchain/core/messages';
+import { ChatAnthropic } from "@langchain/anthropic";
+import { SystemMessage, HumanMessage } from "@langchain/core/messages";
 
-const model = new ChatAnthropic({ modelName: 'claude-3-5-sonnet-20241022' });
+const model = new ChatAnthropic({ modelName: "claude-3-5-sonnet-20241022" });
 const response = await model.invoke([
-  new SystemMessage('You are a financial assistant...'),
-  new HumanMessage('What was my spending yesterday?')
+  new SystemMessage("You are a financial assistant..."),
+  new HumanMessage("What was my spending yesterday?"),
 ]);
 
 // Response includes usage metadata:
 const tokens = response.response_metadata?.token_usage?.output_tokens;
-const content = response.content;  // String
+const content = response.content; // String
 ```
 
 ### Service Initialization Order (Main Entry Point)
@@ -939,6 +971,7 @@ main();
 ```
 
 **Key points:**
+
 - Validate environment variables before any initialization
 - Initialize dependencies in dependency order (DB → external services → agents → listeners)
 - Start services only after all initialization is complete
@@ -979,6 +1012,7 @@ private async handleMessage(msg: TelegramBot.Message): Promise<void> {
 ```
 
 **Key points:**
+
 - Check authorization first; silently ignore unauthorized users (no error message)
 - Log message receipt with user ID and truncated text
 - Wrap all logic in try/catch
@@ -1033,7 +1067,7 @@ Always register signal handlers and perform cleanup:
 
 ```typescript
 const shutdown = async (signal: string) => {
-  logger.info({ signal }, 'Shutdown signal received');
+  logger.info({ signal }, "Shutdown signal received");
 
   // 1. Notify users
   await bot.sendShutdownMessage();
@@ -1049,11 +1083,12 @@ const shutdown = async (signal: string) => {
   process.exit(0);
 };
 
-process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('SIGINT', () => shutdown('SIGINT'));
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
 ```
 
 This ensures:
+
 - Users are notified before the bot goes down
 - All services are cleanly stopped
 - Database connections are properly closed
@@ -1088,8 +1123,8 @@ class SQLiteTransactionRepository implements TransactionRepository {
 }
 
 // 4. Test
-expect(repo).toHaveProperty('query');
-expect(repo).toHaveProperty('insert');
+expect(repo).toHaveProperty("query");
+expect(repo).toHaveProperty("insert");
 ```
 
 ## Extending the System

@@ -5,6 +5,7 @@ This document describes the structure of data retrieved from the Monarch Money A
 ## Core Entities
 
 ### Accounts
+
 Accounts represent financial accounts linked to Monarch.
 
 - `id`: Unique identifier (UUID).
@@ -15,6 +16,7 @@ Accounts represent financial accounts linked to Monarch.
 - `isAsset`: Boolean indicating if it's an asset or liability.
 
 ### Transactions
+
 Transactions are individual line items of spending or income.
 
 - `id`: Unique identifier (UUID).
@@ -29,6 +31,7 @@ Transactions are individual line items of spending or income.
 - `notes`: Optional user notes.
 
 ### Categories
+
 Categories are used to classify transactions.
 
 - `id`: Unique identifier (UUID).
@@ -37,6 +40,7 @@ Categories are used to classify transactions.
 - `group.name`: Name of the group (e.g., "Food & Dining").
 
 ### Budgets
+
 Budgets define monthly spending targets.
 
 - `monthlyAmountsByCategory`: An array of budget targets per category.

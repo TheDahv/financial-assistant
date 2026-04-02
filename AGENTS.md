@@ -5,12 +5,14 @@ You are an LLM assistant helping build and extend the household financial assist
 ## Quick Navigation
 
 **Start here:**
+
 1. Read [SYSTEM.md](SYSTEM.md) to understand the bot's runtime behavior
 2. Read [DEVELOPMENT.md](DEVELOPMENT.md) for directory structure and coding conventions
 3. Read [specs/analysis-programs-design.md](specs/analysis-programs-design.md) to understand how analysis programs work
 4. Read [specs/financial-assistant-spec.md](specs/financial-assistant-spec.md) to understand the project plan, what is done, and what is next.
 
 **For specific tasks:**
+
 - Adding a new analysis program → [specs/analysis-programs-design.md](specs/analysis-programs-design.md) + [DEVELOPMENT.md](DEVELOPMENT.md)
 - Understanding the data model → [specs/data-design.md](specs/data-design.md)
 - Understanding LLM integration → [specs/architecture-design.md](specs/architecture-design.md)
@@ -47,6 +49,7 @@ General development guideline: agents may spawn sub-agents, provided that they r
 ## Database Schema
 
 All state persists to SQLite. Key tables:
+
 - `analysis_results`: program output JSON and narrative
 - `bot_state`: pause state, token usage, LLM ceiling tracking
 - `conversation_history`: per-user rolling message history (cap 20 messages)
@@ -61,9 +64,10 @@ When the bot invokes the LLM at runtime (interpretation, user queries, question 
 
 **Role:** "You are a household financial assistant running on a Mac Mini home server. You help track spending, monitor budgets, and understand financial patterns. All data is local; there is no cloud storage or third-party sharing."
 
-**Tools:** Available MCP tools include budget_variance, daily_spend, weekly_category_totals, monthly_category_trends, net_worth, recurring_transactions.
+**Tools:** Available MCP tools include budget_variance, daily_spend, weekly_category_totals, net_worth, recurring_transactions.
 
 **Constraints:**
+
 - Always reference actual numbers from tool results
 - Be direct and practical; avoid hedging
 - No financial advice; stick to facts and trends
@@ -77,6 +81,7 @@ For detailed tool descriptions and invocation rules, see [SYSTEM.md](SYSTEM.md) 
 ## Task State Management
 
 **IMPORTANT:** When you complete a task in a todo list or checklist, you MUST update the task state from `[ ]` to `[X]` immediately upon completion. This applies to:
+
 - Build checklist items in the spec
 - Todo lists created during planning
 - Test items or verification steps
@@ -94,6 +99,7 @@ Update task state in the SAME commit or operation where you complete the work. D
 ## Coding Conventions
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for:
+
 - Directory structure and file organization
 - TypeScript conventions
 - How to write analysis programs
@@ -104,19 +110,20 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) for:
 
 ## Common Tasks and Where to Find Guidance
 
-| Task | Reference |
-|------|-----------|
-| Write a new analysis program | [specs/analysis-programs-design.md](specs/analysis-programs-design.md) + [DEVELOPMENT.md](DEVELOPMENT.md) |
-| Create an MCP tool definition | [specs/analysis-programs-design.md](specs/analysis-programs-design.md) + existing `mcp/tools/*.json` |
-| Debug the scheduler | [specs/architecture-design.md](specs/architecture-design.md) + [SYSTEM.md](SYSTEM.md) |
-| Understand token ceiling enforcement | [SYSTEM.md](SYSTEM.md) Token Ceiling section |
-| Add a new Telegram slash command | [DEVELOPMENT.md](DEVELOPMENT.md) + [specs/architecture-design.md](specs/architecture-design.md) |
-| Modify the database schema | [specs/data-design.md](specs/data-design.md) |
-| Implement pause state checking | [SYSTEM.md](SYSTEM.md) Pause State section |
+| Task                                 | Reference                                                                                                 |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| Write a new analysis program         | [specs/analysis-programs-design.md](specs/analysis-programs-design.md) + [DEVELOPMENT.md](DEVELOPMENT.md) |
+| Create an MCP tool definition        | [specs/analysis-programs-design.md](specs/analysis-programs-design.md) + existing `mcp/tools/*.json`      |
+| Debug the scheduler                  | [specs/architecture-design.md](specs/architecture-design.md) + [SYSTEM.md](SYSTEM.md)                     |
+| Understand token ceiling enforcement | [SYSTEM.md](SYSTEM.md) Token Ceiling section                                                              |
+| Add a new Telegram slash command     | [DEVELOPMENT.md](DEVELOPMENT.md) + [specs/architecture-design.md](specs/architecture-design.md)           |
+| Modify the database schema           | [specs/data-design.md](specs/data-design.md)                                                              |
+| Implement pause state checking       | [SYSTEM.md](SYSTEM.md) Pause State section                                                                |
 
 ## When to Ask for Clarification
 
 Before making changes, ask yourself:
+
 1. Do I understand the existing architecture? If not, read the relevant spec.
 2. Is this change driven by a spec or a clear user request? If not, ask the user.
 3. Will this change break existing behavior? If maybe, verify with the user.

@@ -3,6 +3,7 @@
 ## Overview
 
 Analysis programs are pure computation functions that:
+
 - Query the local SQLite database and/or live Monarch data
 - Compute a metric or aggregate deterministically
 - Return a structured JSON result
@@ -16,8 +17,8 @@ Each program implements this interface:
 
 ```typescript
 interface AnalysisProgram {
-  name: string;              // e.g. "budget-variance"
-  cron: string;              // Schedule: "0 9 * * *"
+  name: string; // e.g. "budget-variance"
+  cron: string; // Schedule: "0 9 * * *"
 
   // The actual computation
   run(db: Database, monarch: MonarchClient): Promise<ProgramResult>;
@@ -25,10 +26,10 @@ interface AnalysisProgram {
 
 interface ProgramResult {
   success: boolean;
-  timestamp: ISO8601;        // When this was computed
-  program: string;           // Which program produced this
+  timestamp: ISO8601; // When this was computed
+  program: string; // Which program produced this
   data: Record<string, any>; // The actual metrics
-  error?: string;            // If success: false
+  error?: string; // If success: false
 }
 ```
 
@@ -43,10 +44,12 @@ interface ProgramResult {
 **Trigger:** Daily at 6am (before morning check-in)
 
 **Input Data:**
+
 - Current month's transactions from Monarch (grouped by category)
 - Budget configuration from Monarch (monthly limits per category)
 
 **Output Schema:**
+
 ```json
 {
   "month": "2026-03",
@@ -83,6 +86,7 @@ interface ProgramResult {
 ```
 
 **Logic:**
+
 - Fetch categories from Monarch
 - Sum MTD transactions per category
 - Compare to monthly budget
@@ -98,10 +102,12 @@ interface ProgramResult {
 **Trigger:** Daily at 6:30am (before push notification)
 
 **Input Data:**
+
 - Transactions from yesterday
 - Categories and merchants
 
 **Output Schema:**
+
 ```json
 {
   "date": "2026-03-13",
@@ -110,12 +116,12 @@ interface ProgramResult {
   "byCategory": [
     {
       "name": "Coffee & Tea",
-      "spent": 12.50,
+      "spent": 12.5,
       "count": 2
     },
     {
       "name": "Groceries",
-      "spent": 45.00,
+      "spent": 45.0,
       "count": 1
     },
     {
@@ -126,7 +132,7 @@ interface ProgramResult {
   ],
   "topTransaction": {
     "merchant": "Whole Foods",
-    "amount": 45.00,
+    "amount": 45.0,
     "category": "Groceries"
   },
   "noteworthy": {
@@ -137,6 +143,7 @@ interface ProgramResult {
 ```
 
 **Logic:**
+
 - Query transactions for date = yesterday
 - Group by category
 - Sort by spend, identify top transaction
@@ -151,10 +158,12 @@ interface ProgramResult {
 **Trigger:** Every Sunday at 6:30pm (before weekly push)
 
 **Input Data:**
+
 - Transactions from last 7 days
 - Categories
 
 **Output Schema:**
+
 ```json
 {
   "period": {
@@ -188,6 +197,7 @@ interface ProgramResult {
 ```
 
 **Logic:**
+
 - Query transactions for last 7 calendar days
 - Group by category, compute totals and daily averages
 - Compare to previous week (same day-of-week)
@@ -195,129 +205,20 @@ interface ProgramResult {
 
 ---
 
-### 4. monthly-category-trends
-
-**Purpose:** "What's changing month-to-month?" — rolling 3-month view per category
-
-**Trigger:** First day of month at 6am
-
-**Input Data:**
-- Transactions from last 3 months
-- Categories
-- Budget limits (for context)
-
-**Output Schema:**
-```json
-{
-  "months": ["2025-12", "2026-01", "2026-02"],
-  "byCategory": [
-    {
-      "name": "Groceries",
-      "monthlyTotals": [450, 480, 500],
-      "budget": 500,
-      "trend": "increasing",
-      "monthOverMonthChange": [6.7, 4.2],
-      "monthOverMonthPercentage": 10.2,
-      "onTrackAverage": true
-    },
-    {
-      "name": "Discretionary",
-      "monthlyTotals": [200, 150, 175],
-      "budget": 250,
-      "trend": "stable",
-      "monthOverMonthChange": [-25, 25],
-      "monthOverMonthPercentage": -12.5,
-      "onTrackAverage": true
-    }
-  ],
-  "insights": {
-    "fastestGrowing": "Groceries",
-    "mostImproved": "Dining",
-    "consistentlyOverBudget": ["Discretionary"]
-  }
-}
-```
-
-**Logic:**
-- Query last 3 calendar months of transactions
-- Group by month and category
-- Calculate month-over-month change
-- Identify trend (increasing, decreasing, stable)
-- Compare averages against budgets
-
----
-
-### 5. net-worth-snapshot
-
-**Purpose:** "What are my account balances?" — current moment in time
-
-**Trigger:** Daily at 6:30am (before any other analysis)
-
-**Input Data:**
-- All accounts from Monarch (checking, savings, credit cards, investments)
-- Account types and balances
-
-**Output Schema:**
-```json
-{
-  "timestamp": "2026-03-14T07:00:00Z",
-  "accounts": [
-    {
-      "name": "Checking",
-      "type": "checking",
-      "balance": 5200.45,
-      "currency": "USD"
-    },
-    {
-      "name": "Savings",
-      "type": "savings",
-      "balance": 25000.00,
-      "currency": "USD"
-    },
-    {
-      "name": "Investment Account",
-      "type": "investment",
-      "balance": 75000.00,
-      "currency": "USD"
-    }
-  ],
-  "summary": {
-    "totalAssets": 105200.45,
-    "liquidAssets": 30200.45,
-    "byType": {
-      "checking": 5200.45,
-      "savings": 25000.00,
-      "investment": 75000.00
-    }
-  },
-  "change": {
-    "sinceYesterday": 250.00,
-    "sinceLastMonth": 1500.00,
-    "percentChangeMonth": 1.45
-  }
-}
-```
-
-**Logic:**
-- Fetch all accounts from Monarch
-- Sum by type and total
-- Compare to yesterday and last month (from database history)
-- Calculate changes and percentage changes
-
----
-
-### 6. recurring-transactions
+### 4. recurring-transactions
 
 **Purpose:** "What recurring charges do I have?" — subscriptions, regular bills, etc.
 
 **Trigger:** First day of month at 11am
 
 **Input Data:**
+
 - All transactions from last 120 days (to detect recurring patterns)
 - Merchants and amounts
 - Previous month's identified recurring charges
 
 **Output Schema:**
+
 ```json
 {
   "asOf": "2026-03-01",
@@ -352,7 +253,7 @@ interface ProgramResult {
     {
       "id": "recurring_coffee",
       "merchant": "Local Coffee Co",
-      "amount": 6.50,
+      "amount": 6.5,
       "frequency": "daily",
       "lastSeen": "2026-03-14",
       "occurrences": 45,
@@ -393,6 +294,7 @@ interface ProgramResult {
 ```
 
 **Logic:**
+
 - Query last 120 days of transactions
 - For each merchant+amount combination, check:
   - How many times does it appear?
@@ -408,14 +310,12 @@ interface ProgramResult {
 
 Programs produce raw JSON output. The interpretation agent must turn this into a brief, user-friendly narrative (3–6 lines). While all programs use AGENTS.md as the system prompt, implementers should be aware of the key numbers in each program's output:
 
-| Program | Key Numbers to Highlight | Interpretation Priority |
-|---------|--------------------------|------------------------|
-| **budget-variance** | Categories over budget, % variance, on-track count | Emphasize overspending categories and days remaining in month |
-| **daily-spend-summary** | Total spent, top transaction, category breakdown | Highlight largest transactions and categories; call out unusual spending |
-| **weekly-category-totals** | Total spent this week, week-over-week trend, trending categories | Emphasize categories with biggest increases; compare to previous week |
-| **monthly-category-trends** | Fastest growing category, consistent overspenders, month-over-month % | Highlight trends and patterns; flag categories consistently over budget |
-| **net-worth-snapshot** | Total assets, changes (since yesterday/month), liquid vs. invested | Lead with significant changes; note gains or losses |
-| **recurring-transactions** | New subscriptions, canceled charges, total monthly recurring | Highlight new recurring charges and cancellations; summarize monthly commitment |
+| Program                    | Key Numbers to Highlight                                         | Interpretation Priority                                                         |
+| -------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| **budget-variance**        | Categories over budget, % variance, on-track count               | Emphasize overspending categories and days remaining in month                   |
+| **daily-spend-summary**    | Total spent, top transaction, category breakdown                 | Highlight largest transactions and categories; call out unusual spending        |
+| **weekly-category-totals** | Total spent this week, week-over-week trend, trending categories | Emphasize categories with biggest increases; compare to previous week           |
+| **recurring-transactions** | New subscriptions, canceled charges, total monthly recurring     | Highlight new recurring charges and cancellations; summarize monthly commitment |
 
 The interpretation agent loads AGENTS.md and receives the program's raw JSON output, then invokes the LLM with: `system_prompt=AGENTS.md` + `"Interpret this [program_type] analysis as a 3–6 line narrative: [JSON]"`.
 
@@ -424,6 +324,7 @@ The interpretation agent loads AGENTS.md and receives the program's raw JSON out
 ## Design Principles
 
 **All programs must:**
+
 1. Be deterministic (same input data → same output)
 2. Return results even with partial data (no crashes)
 3. Include a `timestamp` showing when they ran
@@ -433,6 +334,7 @@ The interpretation agent loads AGENTS.md and receives the program's raw JSON out
 7. Be testable with fixture data
 
 **All results stored to `analysis_results` table with:**
+
 - Program name
 - Result JSON
 - Timestamp

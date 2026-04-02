@@ -44,8 +44,6 @@ financial-assistant/
 │   │   ├── budget-variance.ts
 │   │   ├── daily-spend-summary.ts
 │   │   ├── weekly-category-totals.ts
-│   │   ├── monthly-category-trends.ts
-│   │   ├── net-worth-snapshot.ts
 │   │   └── recurring-transactions.ts
 │   ├── bot/
 │   │   └── telegram.ts                # Telegram message listener and routing
@@ -70,8 +68,6 @@ financial-assistant/
 │       ├── budget-variance.json
 │       ├── daily-spend.json
 │       ├── weekly-category-totals.json
-│       ├── monthly-category-trends.json
-│       ├── net-worth.json
 │       └── recurring-transactions.json
 │
 ├── specs/
@@ -208,8 +204,7 @@ financial-assistant/
 
 - `/daily` — Yesterday's spending summary
 - `/weekly` — Last 7 days' category totals and trends
-- `/budget` — Monthly budget performance by category
-- `/net-worth` — Current account balances and changes
+- `/budget` — Budget performance by category
 - `/recurring` — Subscriptions and recurring charges
 
 ### System Commands
